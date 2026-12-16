@@ -130,7 +130,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                 ).animate().fadeIn(delay: 450.ms, duration: 350.ms),
                 const SizedBox(height: 8),
                 Text(
-                  'AR25 · TELEMETRY & PIT SYNC',
+                  'AR27 · TELEMETRY & PIT SYNC',
                   style: TextStyle(
                     color: RacingTheme.textMuted,
                     fontSize: 12,

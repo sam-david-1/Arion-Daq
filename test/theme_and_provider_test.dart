@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:arion_daq/services/pdf_service.dart';
 import 'package:arion_daq/services/settings_service.dart';
 import 'package:arion_daq/state/daq_provider.dart';
 import 'package:arion_daq/theme/arion_themes.dart';
@@ -129,5 +132,40 @@ void main() {
     expect(detailSpan, greaterThanOrEqualTo(3800.0));
     expect(detailSpan, lessThanOrEqualTo(9000.0));
     expect(ZoomableChart.computeDefaultSpanMs(fullSpanMs: 5000.0, sampleRateHz: 14.0), 5000.0);
+  });
+
+  test('exports stylized AR27 motorsport PDF report with active & flat channels', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final tempDir = await Directory.systemTemp.createTemp('arion_pdf_test_');
+    final outPath = '${tempDir.path}${Platform.pathSeparator}report.pdf';
+
+    final provider = DaqProvider();
+    final rows = List<Map<String, dynamic>>.generate(40, (i) {
+      final t = i * 250.0;
+      return {
+        'Time_ms': t,
+        'Throttle_percent': 25.0 + (i % 10) * 6.5,
+        'FrontBrake_bar': 10.0 + (i % 5) * 4.2,
+        'RearBrake_bar': 8.0 + (i % 5) * 3.1,
+        'LongAccel_G': -0.9 + (i % 8) * 0.2,
+        'LatAccel_G': -0.5 + (i % 7) * 0.2,
+        'Pitch_deg': 40.0 + (i % 6) * 5.0,
+        'Battery_V': 12.2 + (i % 3) * 0.1,
+        'EngineRPM': 0.0,
+        'Wheel_Speed': 0.0,
+      };
+    });
+    provider.loadLogData(rows, 9750, filename: 'AR27_TEST.CSV');
+
+    await PdfService.exportPdf(provider, outPath, 'AR27_TEST.CSV');
+
+    final pdfFile = File(outPath);
+    expect(await pdfFile.exists(), isTrue);
+    final bytes = await pdfFile.readAsBytes();
+    expect(bytes.length, greaterThan(5000));
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+
+    provider.dispose();
+    await tempDir.delete(recursive: true);
   });
 }

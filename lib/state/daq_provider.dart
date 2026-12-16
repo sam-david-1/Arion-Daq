@@ -492,7 +492,7 @@ class DaqProvider extends ChangeNotifier {
   String buildAiContext() {
     return """
 ARION DAQ SESSION CONTEXT
-Car: AR25 | Driver: ${SettingsService().driverName} #${SettingsService().driverNumber}
+Car: AR27 | Driver: ${SettingsService().driverName} #${SettingsService().driverNumber}
 File: ${SettingsService().getSessionHistory().isNotEmpty ? SettingsService().getSessionHistory().first['filename'] : 'Current Session'} | Duration: ${_totalDurationMs / 1000}s
 Sample Rate: ${_sampleRate.toStringAsFixed(1)}Hz | Samples: $_sampleCount
 
@@ -510,7 +510,7 @@ ${_alerts.map((a) => '${a['time'] / 1000}s: ${a['event']}').join('\n')}
 CURRENT TAB: $_activeTabName
 CURRENT REPLAY TIME: ${(_currentTimestampMs / 1000).toStringAsFixed(2)}s
 
-You are an expert Formula Student data engineer for Team Arion AR25.
+You are an expert Formula Student data engineer for Team Arion AR27.
 Analyze telemetry data and answer questions about driver performance,
 car setup, and sensor anomalies. Be concise and precise.
 Reference specific timestamps and values from the data.

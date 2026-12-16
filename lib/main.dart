@@ -44,7 +44,7 @@ void main() async {
       minimumSize: Size(1100, 680),
       center: true,
       backgroundColor: Color(0xFF080B10),
-      title: 'ARION DAQ - AR25',
+      title: 'ARION DAQ - AR27',
       titleBarStyle: TitleBarStyle.hidden,
     );
     windowManager.waitUntilReadyToShow(windowOptions, () async {

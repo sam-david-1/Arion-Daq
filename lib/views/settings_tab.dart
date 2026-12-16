@@ -506,7 +506,7 @@ class _SettingsTabState extends State<SettingsTab> {
                     const SizedBox(height: 16),
                     _buildSectionTitle('ABOUT'),
                     _buildPanel([
-                      Text('ARION DAQ • AR25 Season 2026', style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold)),
+                      Text('ARION DAQ • AR27 Season 2026', style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold)),
                       const SizedBox(height: 6),
                       Text('Platforms: Windows x64 + Android (with PIT SYNC Wi-Fi transfer)', style: Theme.of(context).textTheme.bodySmall),
                     ]),

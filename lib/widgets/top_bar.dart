@@ -228,10 +228,19 @@ class _TopBarState extends State<TopBar> {
         final String statusText = state.hasData ? (state.isPlaying ? 'REPLAY' : 'PAUSED') : 'NO SESSION';
         final Color statusColor = state.hasData ? RacingTheme.success : RacingTheme.textMuted;
 
-        return Container(
-          height: 52,
+        final accent = RacingTheme.primaryAccent;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          height: 54,
           decoration: BoxDecoration(
-            color: RacingTheme.panel,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                RacingTheme.panel,
+                RacingTheme.current.backgroundGradientEnd.withValues(alpha: 0.78),
+              ],
+            ),
             border: Border(bottom: BorderSide(color: RacingTheme.border, width: 1)),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -240,31 +249,87 @@ class _TopBarState extends State<TopBar> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Image.asset(
-                    'assets/images/team_logo.png',
-                    width: 26,
-                    height: 26,
-                    fit: BoxFit.contain,
-                    errorBuilder: (c, e, s) => Icon(Icons.speed, size: 22, color: RacingTheme.primaryAccent),
+                  Container(
+                    width: 32,
+                    height: 32,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: RacingTheme.elevatedPanel,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: accent.withValues(alpha: 0.4)),
+                      boxShadow: [
+                        BoxShadow(color: accent.withValues(alpha: 0.16), blurRadius: 10),
+                      ],
+                    ),
+                    child: Image.asset(
+                      'assets/images/team_logo.png',
+                      fit: BoxFit.contain,
+                      errorBuilder: (c, e, s) => Icon(Icons.speed, size: 18, color: accent),
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                  Text('ARION ', style: Theme.of(context).textTheme.displaySmall?.copyWith(color: RacingTheme.primaryAccent, fontSize: 15, fontWeight: FontWeight.w800)),
-                  Text('DAQ', style: Theme.of(context).textTheme.displaySmall?.copyWith(color: RacingTheme.textPrimary, fontSize: 15)),
+                  const SizedBox(width: 10),
+                  Text(
+                    'ARION ',
+                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                          color: accent,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                        ),
+                  ),
+                  Text(
+                    'DAQ',
+                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                          color: RacingTheme.textPrimary,
+                          fontSize: 15,
+                          letterSpacing: 0.6,
+                        ),
+                  ),
                 ],
               ),
-              const SizedBox(width: 16),
-              Container(
+              const SizedBox(width: 14),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: RacingTheme.background,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: RacingTheme.border),
+                  color: state.hasData
+                      ? statusColor.withValues(alpha: 0.1)
+                      : RacingTheme.background.withValues(alpha: 0.8),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: state.hasData
+                        ? statusColor.withValues(alpha: 0.45)
+                        : RacingTheme.border,
+                  ),
                 ),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(width: 7, height: 7, decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle)),
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: statusColor,
+                        shape: BoxShape.circle,
+                        boxShadow: state.hasData
+                            ? [BoxShadow(color: statusColor.withValues(alpha: 0.6), blurRadius: 6)]
+                            : null,
+                      ),
+                    ),
                     const SizedBox(width: 6),
-                    Text(statusText, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: RacingTheme.textPrimary, fontSize: 11, fontWeight: FontWeight.w600)),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      child: Text(
+                        statusText,
+                        key: ValueKey(statusText),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: RacingTheme.textPrimary,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                            ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -272,28 +337,36 @@ class _TopBarState extends State<TopBar> {
               Expanded(
                 child: Theme(
                   data: Theme.of(context).copyWith(
-                    splashColor: RacingTheme.primaryAccent.withValues(alpha: 0.08),
-                    highlightColor: RacingTheme.primaryAccent.withValues(alpha: 0.05),
-                    hoverColor: RacingTheme.primaryAccent.withValues(alpha: 0.04),
+                    splashColor: accent.withValues(alpha: 0.12),
+                    highlightColor: accent.withValues(alpha: 0.06),
+                    hoverColor: accent.withValues(alpha: 0.07),
                   ),
                   child: TabBar(
                     controller: widget.tabController,
                     isScrollable: true,
                     tabAlignment: TabAlignment.start,
-                    indicatorColor: RacingTheme.primaryAccent,
-                    indicatorWeight: 2.5,
+                    splashBorderRadius: BorderRadius.circular(8),
+                    indicator: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: accent.withValues(alpha: 0.55), width: 1.0),
+                      boxShadow: [
+                        BoxShadow(color: accent.withValues(alpha: 0.16), blurRadius: 10),
+                      ],
+                    ),
+                    indicatorPadding: const EdgeInsets.symmetric(vertical: 9),
                     indicatorSize: TabBarIndicatorSize.tab,
                     dividerColor: Colors.transparent,
-                    labelColor: RacingTheme.primaryAccent,
+                    labelColor: accent,
                     unselectedLabelColor: RacingTheme.textMuted,
-                    labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 13),
                     labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: 0.9,
+                          letterSpacing: 0.85,
                         ),
                     unselectedLabelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w500,
                           letterSpacing: 0.5,
                         ),
@@ -313,83 +386,110 @@ class _TopBarState extends State<TopBar> {
                   ),
                 ),
               ),
-              if (_isSearchExpanded)
-                CompositedTransformTarget(
-                  link: _searchLayerLink,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    width: 210,
-                    height: 34,
-                    margin: const EdgeInsets.symmetric(horizontal: 6),
-                    child: TextField(
-                      controller: _searchController,
-                      style: TextStyle(fontSize: 12, color: RacingTheme.textPrimary),
-                      decoration: InputDecoration(
-                        hintText: 'Ask AI about data...',
-                        hintStyle: TextStyle(color: RacingTheme.textMuted, fontSize: 12),
-                        filled: true,
-                        fillColor: RacingTheme.background,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: RacingTheme.primaryAccent),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: RacingTheme.primaryAccent),
-                        ),
-                        suffixIcon: _isSearching
-                            ? Padding(
-                                padding: const EdgeInsets.all(9),
-                                child: CircularProgressIndicator(strokeWidth: 2, color: RacingTheme.primaryAccent),
-                              )
-                            : IconButton(
-                                icon: const Icon(Icons.close, size: 16),
-                                onPressed: () {
-                                  setState(() => _isSearchExpanded = false);
-                                  _searchController.clear();
-                                  _searchOverlay?.remove();
-                                  _searchOverlay = null;
-                                },
-                              ),
-                      ),
-                      onSubmitted: (val) => _handleSearch(val, provider),
-                    ),
+              const SizedBox(width: 8),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                width: _isSearchExpanded ? 210 : 34,
+                height: 34,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: RacingTheme.elevatedPanel.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: _isSearchExpanded ? accent.withValues(alpha: 0.7) : RacingTheme.border,
                   ),
-                )
-              else
-                IconButton(
-                  icon: Icon(Icons.search, size: 20, color: RacingTheme.primaryAccent),
-                  tooltip: 'Search Telemetry (AI)',
-                  onPressed: () => setState(() => _isSearchExpanded = true),
                 ),
-              IconButton(
-                icon: Icon(Icons.palette_outlined, size: 20, color: RacingTheme.primaryAccent),
-                tooltip: 'Display Themes',
-                onPressed: () => showArionThemePicker(context, asSheet: false),
-              ),
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.download, size: 20),
-                tooltip: 'Export Data',
-                color: RacingTheme.panel,
-                onSelected: (val) => _handleExport(val, provider),
-                itemBuilder: (context) => const [
-                  PopupMenuItem(value: 'CSV', child: Text('Export CSV')),
-                  PopupMenuItem(value: 'Excel', child: Text('Export Excel')),
-                  PopupMenuItem(value: 'PDF', child: Text('Export PDF')),
-                ],
+                child: _isSearchExpanded
+                    ? CompositedTransformTarget(
+                        link: _searchLayerLink,
+                        child: TextField(
+                          controller: _searchController,
+                          autofocus: true,
+                          style: TextStyle(fontSize: 12, color: RacingTheme.textPrimary),
+                          decoration: InputDecoration(
+                            hintText: 'Ask AI about data...',
+                            hintStyle: TextStyle(color: RacingTheme.textMuted, fontSize: 11.5),
+                            border: InputBorder.none,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            suffixIcon: _isSearching
+                                ? Padding(
+                                    padding: const EdgeInsets.all(9),
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: accent),
+                                  )
+                                : IconButton(
+                                    icon: Icon(Icons.close_rounded, size: 15, color: RacingTheme.textMuted),
+                                    padding: EdgeInsets.zero,
+                                    onPressed: () {
+                                      setState(() => _isSearchExpanded = false);
+                                      _searchController.clear();
+                                      _searchOverlay?.remove();
+                                      _searchOverlay = null;
+                                    },
+                                  ),
+                          ),
+                          onSubmitted: (val) => _handleSearch(val, provider),
+                        ),
+                      )
+                    : Tooltip(
+                        message: 'Search Telemetry (AI)',
+                        child: InkWell(
+                          onTap: () => setState(() => _isSearchExpanded = true),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Icon(Icons.search_rounded, size: 18, color: accent),
+                        ),
+                      ),
               ),
               const SizedBox(width: 6),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.folder_open, size: 16),
-                label: const Text('LOAD LOG'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: RacingTheme.primaryAccent,
-                  foregroundColor: RacingTheme.primaryAccentText,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  minimumSize: const Size(0, 34),
+              _TopActionIconPill(
+                icon: Icons.palette_outlined,
+                tooltip: 'Display Themes',
+                color: accent,
+                onTap: () => showArionThemePicker(context, asSheet: false),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: RacingTheme.elevatedPanel.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: RacingTheme.border),
                 ),
-                onPressed: () => _pickAndLoadFile(provider),
+                child: PopupMenuButton<String>(
+                  icon: Icon(Icons.download_rounded, size: 18, color: RacingTheme.textSecondary),
+                  padding: EdgeInsets.zero,
+                  tooltip: 'Export Data',
+                  color: RacingTheme.panel,
+                  onSelected: (val) => _handleExport(val, provider),
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(value: 'CSV', child: Text('Export CSV')),
+                    PopupMenuItem(value: 'Excel', child: Text('Export Excel')),
+                    PopupMenuItem(value: 'PDF', child: Text('Export PDF')),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                height: 34,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  boxShadow: [
+                    BoxShadow(color: accent.withValues(alpha: 0.25), blurRadius: 12),
+                  ],
+                ),
+                child: ElevatedButton.icon(
+                  icon: const Icon(Icons.folder_open_rounded, size: 15),
+                  label: const Text('LOAD LOG'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor: RacingTheme.primaryAccentText,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    minimumSize: const Size(0, 34),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  onPressed: () => _pickAndLoadFile(provider),
+                ),
               ),
               const SizedBox(width: 8),
               OutlinedButton.icon(
@@ -399,14 +499,27 @@ class _TopBarState extends State<TopBar> {
                   decoration: BoxDecoration(
                     color: _serialService.isConnected ? RacingTheme.success : RacingTheme.danger,
                     shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: (_serialService.isConnected ? RacingTheme.success : RacingTheme.danger)
+                            .withValues(alpha: 0.6),
+                        blurRadius: 6,
+                      ),
+                    ],
                   ),
                 ),
                 label: Text(_serialService.isConnected ? 'DISCONNECT' : 'SERIAL'),
                 style: OutlinedButton.styleFrom(
+                  backgroundColor: RacingTheme.elevatedPanel.withValues(alpha: 0.7),
                   foregroundColor: RacingTheme.textPrimary,
-                  side: BorderSide(color: RacingTheme.border),
+                  side: BorderSide(
+                    color: _serialService.isConnected
+                        ? RacingTheme.success.withValues(alpha: 0.5)
+                        : RacingTheme.border,
+                  ),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   minimumSize: const Size(0, 34),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
                 onPressed: () async {
                   if (_serialService.isConnected) {
@@ -444,11 +557,62 @@ class _TopBarState extends State<TopBar> {
                   }
                 },
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 2),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+class _TopActionIconPill extends StatefulWidget {
+  final IconData icon;
+  final String tooltip;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _TopActionIconPill({
+    required this.icon,
+    required this.tooltip,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  State<_TopActionIconPill> createState() => _TopActionIconPillState();
+}
+
+class _TopActionIconPillState extends State<_TopActionIconPill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: _hovered
+                  ? widget.color.withValues(alpha: 0.14)
+                  : RacingTheme.elevatedPanel.withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: _hovered ? widget.color.withValues(alpha: 0.6) : RacingTheme.border,
+              ),
+            ),
+            child: Icon(widget.icon, size: 18, color: widget.color),
+          ),
+        ),
+      ),
     );
   }
 }

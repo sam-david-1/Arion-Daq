@@ -449,10 +449,24 @@ class _SessionHistoryTabState extends State<SessionHistoryTab> {
         if (spots.last.x > maxX) maxX = spots.last.x;
         lines.add(LineChartBarData(
           spots: spots,
-          isCurved: false,
-          color: RacingTheme.primaryAccent,
-          barWidth: 1.5,
+          isCurved: true,
+          curveSmoothness: 0.18,
+          preventCurveOverShooting: true,
+          isStrokeCapRound: true,
+          color: RacingTheme.channelColor(_selectedCompareChannel),
+          barWidth: 2.0,
           dotData: const FlDotData(show: false),
+          belowBarData: BarAreaData(
+            show: true,
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                RacingTheme.channelColor(_selectedCompareChannel).withValues(alpha: 0.18),
+                RacingTheme.channelColor(_selectedCompareChannel).withValues(alpha: 0.0),
+              ],
+            ),
+          ),
         ));
       }
     }
@@ -466,11 +480,18 @@ class _SessionHistoryTabState extends State<SessionHistoryTab> {
       }
       if (spots.isNotEmpty) {
         if (spots.last.x > maxX) maxX = spots.last.x;
+        final Color secondary = RacingTheme.channelColor(_selectedCompareChannel) == RacingTheme.warning
+            ? RacingTheme.secondaryAccent
+            : RacingTheme.warning;
         lines.add(LineChartBarData(
           spots: spots,
-          isCurved: false,
-          color: RacingTheme.danger,
-          barWidth: 1.5,
+          isCurved: true,
+          curveSmoothness: 0.18,
+          preventCurveOverShooting: true,
+          isStrokeCapRound: true,
+          color: secondary,
+          dashArray: [5, 4],
+          barWidth: 2.0,
           dotData: const FlDotData(show: false),
         ));
       }
@@ -489,8 +510,8 @@ class _SessionHistoryTabState extends State<SessionHistoryTab> {
         maxY += 1.0;
       }
       double range = maxY - minY;
-      minY -= range * 0.05;
-      maxY += range * 0.05;
+      minY -= range * 0.08;
+      maxY += range * 0.08;
     }
 
     if (lines.isEmpty) return Center(child: Text('No $_selectedCompareChannel data to compare', style: Theme.of(context).textTheme.bodySmall));
@@ -499,31 +520,37 @@ class _SessionHistoryTabState extends State<SessionHistoryTab> {
       originalMinX: 0,
       originalMaxX: maxX,
       channelName: _selectedCompareChannel,
-      builder: (context, currentMinX, currentMaxX) => RepaintBoundary(
-        child: LineChart(
-          LineChartData(
-            clipData: const FlClipData.all(),
-            minX: currentMinX,
-            maxX: currentMaxX,
-            minY: minY,
-            maxY: maxY,
-            lineBarsData: lines,
-          titlesData: FlTitlesData(
-            bottomTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 32,
-                interval: maxX > 0 ? (maxX / 8).clamp(1.0, double.infinity) : 1000,
-                getTitlesWidget: (val, meta) {
-                  if (val == 0) return const SizedBox.shrink();
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text('${(val/1000).round()}s', 
-                      style: TextStyle(color: RacingTheme.textPrimary, fontSize: 11)),
-                  );
-                },
-              )
-            ),
+      accentColor: RacingTheme.channelColor(_selectedCompareChannel),
+      builder: (context, currentMinX, currentMaxX) {
+        final double spanMs = (currentMaxX - currentMinX).clamp(1.0, double.infinity);
+        return RepaintBoundary(
+          child: LineChart(
+            duration: Duration.zero,
+            LineChartData(
+              clipData: const FlClipData.all(),
+              minX: currentMinX,
+              maxX: currentMaxX,
+              minY: minY,
+              maxY: maxY,
+              lineBarsData: lines,
+              titlesData: FlTitlesData(
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 26,
+                    interval: (spanMs / 6).clamp(100.0, double.infinity),
+                    getTitlesWidget: (val, meta) {
+                      if (val <= currentMinX || val >= currentMaxX) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          spanMs < 10000 ? '${(val / 1000).toStringAsFixed(1)}s' : '${(val / 1000).round()}s',
+                          style: TextStyle(color: RacingTheme.textMuted, fontSize: 10, fontFamily: 'JetBrains Mono'),
+                        ),
+                      );
+                    },
+                  ),
+                ),
             topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
             rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
             leftTitles: AxisTitles(
@@ -555,12 +582,22 @@ class _SessionHistoryTabState extends State<SessionHistoryTab> {
           gridData: FlGridData(
             show: true,
             drawVerticalLine: true,
-            getDrawingHorizontalLine: (val) => FlLine(color: RacingTheme.gridLine, strokeWidth: 1),
-            getDrawingVerticalLine: (val) => FlLine(color: RacingTheme.gridLine, strokeWidth: 1),
+            verticalInterval: (spanMs / 6).clamp(100.0, double.infinity),
+            getDrawingHorizontalLine: (val) => FlLine(
+              color: RacingTheme.gridLine.withValues(alpha: 0.8),
+              strokeWidth: 0.8,
+              dashArray: [4, 4],
+            ),
+            getDrawingVerticalLine: (val) => FlLine(
+              color: RacingTheme.gridLine.withValues(alpha: 0.55),
+              strokeWidth: 0.8,
+              dashArray: [4, 4],
+            ),
           ),
           ),
         ),
-      ),
+        );
+      },
     );
   }
 }

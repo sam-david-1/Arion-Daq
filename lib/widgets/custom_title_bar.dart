@@ -11,7 +11,7 @@ class CustomTitleBar extends StatefulWidget {
 
 class _CustomTitleBarState extends State<CustomTitleBar> with WindowListener {
   bool _isMaximized = false;
-  
+
   @override
   void initState() {
     super.initState();
@@ -26,22 +26,20 @@ class _CustomTitleBarState extends State<CustomTitleBar> with WindowListener {
   }
 
   Future<void> _checkMaximizeState() async {
-    bool isMaximized = await windowManager.isMaximized();
+    final bool isMaximized = await windowManager.isMaximized();
     if (mounted) {
-      setState(() {
-        _isMaximized = isMaximized;
-      });
+      setState(() => _isMaximized = isMaximized);
     }
   }
 
   @override
   void onWindowMaximize() {
-    setState(() => _isMaximized = true);
+    if (mounted) setState(() => _isMaximized = true);
   }
 
   @override
   void onWindowUnmaximize() {
-    setState(() => _isMaximized = false);
+    if (mounted) setState(() => _isMaximized = false);
   }
 
   @override
@@ -54,31 +52,48 @@ class _CustomTitleBarState extends State<CustomTitleBar> with WindowListener {
       ),
       child: Row(
         children: [
-          // Left: App Name
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Row(
               children: [
-                Text(
-                  'ARION DAQ',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: RacingTheme.primaryAccent,
+                    shape: BoxShape.circle,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  'AR25',
-                  style: TextStyle(color: RacingTheme.textMuted, fontSize: 11),
+                  'ARION DAQ',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: RacingTheme.textPrimary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                        letterSpacing: 1.0,
+                      ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: RacingTheme.elevatedPanel,
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: RacingTheme.border),
+                  ),
+                  child: Text(
+                    'AR25',
+                    style: TextStyle(color: RacingTheme.textMuted, fontSize: 10, fontWeight: FontWeight.w600),
+                  ),
                 ),
               ],
             ),
           ),
-          
-          // Center: Drag Area
           Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
-              onPanStart: (details) {
-                windowManager.startDragging();
-              },
+              onPanStart: (_) => windowManager.startDragging(),
               onDoubleTap: () async {
                 if (await windowManager.isMaximized()) {
                   windowManager.unmaximize();
@@ -88,8 +103,6 @@ class _CustomTitleBarState extends State<CustomTitleBar> with WindowListener {
               },
             ),
           ),
-          
-          // Right: Window Controls
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -98,7 +111,7 @@ class _CustomTitleBarState extends State<CustomTitleBar> with WindowListener {
                 onPressed: () => windowManager.minimize(),
               ),
               _WindowControlButton(
-                icon: _isMaximized ? Icons.crop_square_outlined : Icons.crop_square,
+                icon: _isMaximized ? Icons.filter_none : Icons.crop_square,
                 onPressed: () async {
                   if (await windowManager.isMaximized()) {
                     windowManager.unmaximize();
@@ -148,13 +161,13 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
         child: Container(
           width: 46,
           height: 32,
-          color: _isHovered 
-            ? (widget.isClose ? const Color(0xFFE81123) : const Color(0xFF333333))
-            : Colors.transparent,
+          color: _isHovered
+              ? (widget.isClose ? const Color(0xFFE81123) : RacingTheme.elevatedPanel)
+              : Colors.transparent,
           child: Icon(
             widget.icon,
-            size: 16,
-            color: _isHovered ? Colors.white : RacingTheme.textSecondary,
+            size: 15,
+            color: _isHovered ? (widget.isClose ? Colors.white : RacingTheme.textPrimary) : RacingTheme.textSecondary,
           ),
         ),
       ),

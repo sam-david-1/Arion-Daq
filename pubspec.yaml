@@ -50,6 +50,9 @@ dependencies:
   excel: ^4.0.0
   intl: ^0.20.3
   http: ^1.2.0
+  path_provider: ^2.1.6
+  crypto: ^3.0.7
+  path: ^1.9.1
   flutter_markdown: ^0.7.7+1
   math_expressions: ^2.4.0
   uuid: ^4.3.3

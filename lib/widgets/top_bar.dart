@@ -1,22 +1,23 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:file_picker/file_picker.dart';
-import '../state/daq_provider.dart';
-import '../services/settings_service.dart';
-import '../services/ai_service.dart';
-import 'package:flutter_libserialport/flutter_libserialport.dart';
-import '../services/file_service.dart';
-import '../services/serial_service.dart';
-import '../theme/racing_theme.dart';
-import '../services/parameter_registry.dart';
-import 'smart_detection_dialog.dart';
+import 'dart:io';
+
 import 'package:csv/csv.dart';
 import 'package:excel/excel.dart' hide Border;
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
-import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:provider/provider.dart';
+
+import '../services/ai_service.dart';
+import '../services/file_service.dart';
+import '../services/parameter_registry.dart';
 import '../services/pdf_service.dart';
+import '../services/serial_service.dart';
+import '../services/settings_service.dart';
+import '../state/daq_provider.dart';
+import '../theme/racing_theme.dart';
+import 'smart_detection_dialog.dart';
+import 'theme_picker_sheet.dart';
 
 class TopBar extends StatefulWidget {
   final TabController tabController;
@@ -29,11 +30,10 @@ class TopBar extends StatefulWidget {
 class _TopBarState extends State<TopBar> {
   final SerialService _serialService = SerialService();
   final FileService _fileService = FileService();
-  
+
   StreamSubscription? _telemetrySub;
   StreamSubscription? _rawLogsSub;
-  Timer? _portScanTimer;
-  
+
   bool _isSearchExpanded = false;
   bool _isSearching = false;
   final TextEditingController _searchController = TextEditingController();
@@ -50,6 +50,8 @@ class _TopBarState extends State<TopBar> {
   void dispose() {
     _telemetrySub?.cancel();
     _rawLogsSub?.cancel();
+    _searchController.dispose();
+    _searchOverlay?.remove();
     super.dispose();
   }
 
@@ -61,7 +63,7 @@ class _TopBarState extends State<TopBar> {
   }
 
   Future<void> _pickAndLoadFile(DaqProvider provider) async {
-    FilePickerResult? result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['csv', 'txt'],
     );
@@ -72,11 +74,11 @@ class _TopBarState extends State<TopBar> {
         final filename = result.files.single.name;
         final data = await _fileService.parseCsvLog(path);
         if (data.isNotEmpty) {
-          int duration = data.last['Time_ms']?.toInt() ?? 0;
+          final int duration = data.last['Time_ms']?.toInt() ?? 0;
           provider.loadLogData(data, duration, filename: filename, filepath: path);
-          
-          var unknown = ParameterRegistry().unknownRawNames;
-          if (unknown.isNotEmpty && !provider.hasShownSmartDetection) {
+
+          final unknown = ParameterRegistry().unknownRawNames;
+          if (unknown.isNotEmpty && mounted && !provider.hasShownSmartDetection) {
             provider.markSmartDetectionShown();
             showDialog(
               context: context,
@@ -86,7 +88,11 @@ class _TopBarState extends State<TopBar> {
           }
         }
       } catch (e) {
-        debugPrint('File load error: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Failed to load log: $e'), backgroundColor: RacingTheme.danger),
+          );
+        }
       }
     }
   }
@@ -97,51 +103,49 @@ class _TopBarState extends State<TopBar> {
       return;
     }
 
-    String? outputDir = await FilePicker.platform.getDirectoryPath();
+    final outputDir = await FilePicker.platform.getDirectoryPath();
     if (outputDir == null) return;
 
     try {
-      String timestamp = DateTime.now().millisecondsSinceEpoch.toString();
-      
+      final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
+
       if (type == 'CSV') {
-        List<List<dynamic>> rows = [];
-        if (provider.loadedLogData.isNotEmpty) {
-          rows.add(provider.loadedLogData.first.keys.toList());
-          for (var item in provider.loadedLogData) {
-            rows.add(item.values.toList());
-          }
-        }
-        String csv = const ListToCsvConverter().convert(rows);
-        File('$outputDir\\export_$timestamp.csv').writeAsStringSync(csv);
-        
+        final rows = <List<dynamic>>[
+          provider.loadedLogData.first.keys.toList(),
+          ...provider.loadedLogData.map((item) => item.values.toList()),
+        ];
+        final csv = const ListToCsvConverter().convert(rows);
+        await File(p.join(outputDir, 'export_$timestamp.csv')).writeAsString(csv);
       } else if (type == 'Excel') {
-        var excel = Excel.createExcel();
-        var sheet = excel['Sheet1'];
-        if (provider.loadedLogData.isNotEmpty) {
-          sheet.appendRow(provider.loadedLogData.first.keys.map((k) => TextCellValue(k)).toList());
-          for (var item in provider.loadedLogData) {
-            sheet.appendRow(item.values.map((v) {
-              if (v is num) return DoubleCellValue(v.toDouble());
-              return TextCellValue(v.toString());
-            }).toList());
-          }
+        final excel = Excel.createExcel();
+        final sheet = excel['Sheet1'];
+        sheet.appendRow(provider.loadedLogData.first.keys.map((k) => TextCellValue(k)).toList());
+        for (final item in provider.loadedLogData) {
+          sheet.appendRow(item.values.map((v) {
+            if (v is num) return DoubleCellValue(v.toDouble());
+            return TextCellValue(v?.toString() ?? '');
+          }).toList());
         }
-        var bytes = excel.save();
+        final bytes = excel.save();
         if (bytes != null) {
-          File('$outputDir\\export_$timestamp.xlsx').writeAsBytesSync(bytes);
+          await File(p.join(outputDir, 'export_$timestamp.xlsx')).writeAsBytes(bytes);
         }
-        
       } else if (type == 'PDF') {
-        String filename = provider.loadedLogData.isNotEmpty ? SettingsService().getSessionHistory().first['filename'] : 'Log';
-        await PdfService.exportPdf(provider, '$outputDir\\export_$timestamp.pdf', filename);
+        final history = SettingsService().getSessionHistory();
+        final filename = history.isNotEmpty ? (history.first['filename']?.toString() ?? 'Log') : provider.loadedFileName;
+        await PdfService.exportPdf(provider, p.join(outputDir, 'export_$timestamp.pdf'), filename);
       }
-      
+
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Exported $type successfully to $outputDir'), backgroundColor: RacingTheme.success));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Exported $type to $outputDir'), backgroundColor: RacingTheme.success),
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e'), backgroundColor: RacingTheme.danger));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export failed: $e'), backgroundColor: RacingTheme.danger),
+        );
       }
     }
   }
@@ -150,20 +154,20 @@ class _TopBarState extends State<TopBar> {
     _searchOverlay?.remove();
     _searchOverlay = OverlayEntry(
       builder: (context) => Positioned(
-        width: 300,
+        width: 320,
         child: CompositedTransformFollower(
           link: _searchLayerLink,
-          offset: const Offset(-260, 40),
+          offset: const Offset(-260, 42),
           showWhenUnlinked: false,
           child: Material(
             elevation: 8,
             color: RacingTheme.panel,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               side: BorderSide(color: RacingTheme.primaryAccent, width: 1),
             ),
             child: Padding(
-              padding: const EdgeInsets.all(12.0),
+              padding: const EdgeInsets.all(14.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -171,7 +175,7 @@ class _TopBarState extends State<TopBar> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('AI Search Result', style: TextStyle(color: RacingTheme.primaryAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+                      Text('AI Search Result', style: TextStyle(color: RacingTheme.primaryAccent, fontSize: 11, fontWeight: FontWeight.bold)),
                       InkWell(
                         onTap: () {
                           _searchOverlay?.remove();
@@ -182,7 +186,7 @@ class _TopBarState extends State<TopBar> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Text(result, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                  Text(result, style: TextStyle(color: RacingTheme.textPrimary, fontSize: 12)),
                 ],
               ),
             ),
@@ -194,81 +198,77 @@ class _TopBarState extends State<TopBar> {
   }
 
   void _handleSearch(String query, DaqProvider provider) async {
-    if (query.isEmpty) return;
+    if (query.trim().isEmpty) return;
     setState(() => _isSearching = true);
-    
-    String contextStr = provider.buildAiContext();
-    String? response = await AiService.ask(
+
+    final contextStr = provider.buildAiContext();
+    final response = await AiService.ask(
       '',
       contextStr,
       [],
       'Answer this query about the telemetry data concisely: $query',
     );
-    
+
+    if (!mounted) return;
     setState(() => _isSearching = false);
-    if (response != null) {
-      _showSearchOverlay(context, response);
-    }
+    _showSearchOverlay(context, response);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<DaqProvider>(
-      builder: (context, provider, child) {
-        bool hasData = provider.loadedLogData.isNotEmpty;
-        String statusText = hasData ? (provider.isPlaying ? 'REPLAY' : 'PAUSED') : 'NO SESSION';
-        Color statusColor = hasData ? RacingTheme.success : RacingTheme.danger;
+    return Selector<DaqProvider, ({String themeId, bool hasData, bool isPlaying, String? selectedPort})>(
+      selector: (_, p) => (
+        themeId: p.selectedThemeId,
+        hasData: p.loadedLogData.isNotEmpty,
+        isPlaying: p.isPlaying,
+        selectedPort: p.selectedPort,
+      ),
+      builder: (context, state, _) {
+        final provider = Provider.of<DaqProvider>(context, listen: false);
+        final String statusText = state.hasData ? (state.isPlaying ? 'REPLAY' : 'PAUSED') : 'NO SESSION';
+        final Color statusColor = state.hasData ? RacingTheme.success : RacingTheme.textMuted;
 
         return Container(
-          height: 48,
+          height: 52,
           decoration: BoxDecoration(
             color: RacingTheme.panel,
             border: Border(bottom: BorderSide(color: RacingTheme.border, width: 1)),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Row(
             children: [
-              // Left: Branding
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Image.asset(
                     'assets/images/team_logo.png',
-                    width: 28,
-                    height: 28,
+                    width: 26,
+                    height: 26,
                     fit: BoxFit.contain,
-                    errorBuilder: (c, e, s) => const SizedBox(width: 28, height: 28),
+                    errorBuilder: (c, e, s) => Icon(Icons.speed, size: 22, color: RacingTheme.primaryAccent),
                   ),
                   const SizedBox(width: 8),
-                  Text('ARION ', style: Theme.of(context).textTheme.displaySmall?.copyWith(color: RacingTheme.primaryAccent, fontSize: 16, fontWeight: FontWeight.bold)),
-                  Text('DAQ', style: Theme.of(context).textTheme.displaySmall?.copyWith(color: Colors.white, fontSize: 16)),
+                  Text('ARION ', style: Theme.of(context).textTheme.displaySmall?.copyWith(color: RacingTheme.primaryAccent, fontSize: 15, fontWeight: FontWeight.w800)),
+                  Text('DAQ', style: Theme.of(context).textTheme.displaySmall?.copyWith(color: RacingTheme.textPrimary, fontSize: 15)),
                 ],
               ),
-              
-              const SizedBox(width: 24),
-              // Status Badge
+              const SizedBox(width: 16),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
                   color: RacingTheme.background,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: RacingTheme.border),
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 8, height: 8,
-                      decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
-                    ),
+                    Container(width: 7, height: 7, decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle)),
                     const SizedBox(width: 6),
-                    Text(statusText, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: RacingTheme.textPrimary)),
+                    Text(statusText, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: RacingTheme.textPrimary, fontSize: 11, fontWeight: FontWeight.w600)),
                   ],
                 ),
               ),
-              
-              const SizedBox(width: 16),
-              
-              // Center: Tabs — scrollable with premium styling
+              const SizedBox(width: 12),
               Expanded(
                 child: Theme(
                   data: Theme.of(context).copyWith(
@@ -286,22 +286,17 @@ class _TopBarState extends State<TopBar> {
                     dividerColor: Colors.transparent,
                     labelColor: RacingTheme.primaryAccent,
                     unselectedLabelColor: RacingTheme.textMuted,
-                    labelPadding: const EdgeInsets.symmetric(horizontal: 16),
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 14),
                     labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.0,
-                    ),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.9,
+                        ),
                     unselectedLabelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0.5,
-                    ),
-                    overlayColor: WidgetStateProperty.resolveWith((states) {
-                      if (states.contains(WidgetState.hovered)) return RacingTheme.primaryAccent.withValues(alpha: 0.06);
-                      if (states.contains(WidgetState.pressed)) return RacingTheme.primaryAccent.withValues(alpha: 0.12);
-                      return Colors.transparent;
-                    }),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: 0.5,
+                        ),
                     tabs: const [
                       Tab(text: 'ANALYSIS'),
                       Tab(text: 'OVERVIEW'),
@@ -312,34 +307,42 @@ class _TopBarState extends State<TopBar> {
                       Tab(text: 'CONVERT'),
                       Tab(text: 'MAP'),
                       Tab(text: 'SERIAL'),
+                      Tab(text: 'PIT SYNC'),
                       Tab(text: 'SETTINGS'),
                     ],
                   ),
                 ),
               ),
-              
-              // Right: Controls
               if (_isSearchExpanded)
                 CompositedTransformTarget(
                   link: _searchLayerLink,
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
-                    width: 200,
-                    height: 32,
-                    margin: const EdgeInsets.symmetric(horizontal: 8),
+                    width: 210,
+                    height: 34,
+                    margin: const EdgeInsets.symmetric(horizontal: 6),
                     child: TextField(
                       controller: _searchController,
-                      style: const TextStyle(fontSize: 12, color: Colors.white),
+                      style: TextStyle(fontSize: 12, color: RacingTheme.textPrimary),
                       decoration: InputDecoration(
                         hintText: 'Ask AI about data...',
                         hintStyle: TextStyle(color: RacingTheme.textMuted, fontSize: 12),
                         filled: true,
-                        fillColor: RacingTheme.panel,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                        border: OutlineInputBorder(borderSide: BorderSide(color: RacingTheme.primaryAccent)),
-                        enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: RacingTheme.primaryAccent)),
+                        fillColor: RacingTheme.background,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(color: RacingTheme.primaryAccent),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(color: RacingTheme.primaryAccent),
+                        ),
                         suffixIcon: _isSearching
-                            ? Padding(padding: const EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2, color: RacingTheme.primaryAccent))
+                            ? Padding(
+                                padding: const EdgeInsets.all(9),
+                                child: CircularProgressIndicator(strokeWidth: 2, color: RacingTheme.primaryAccent),
+                              )
                             : IconButton(
                                 icon: const Icon(Icons.close, size: 16),
                                 onPressed: () {
@@ -360,9 +363,13 @@ class _TopBarState extends State<TopBar> {
                   tooltip: 'Search Telemetry (AI)',
                   onPressed: () => setState(() => _isSearchExpanded = true),
                 ),
-                
+              IconButton(
+                icon: Icon(Icons.palette_outlined, size: 20, color: RacingTheme.primaryAccent),
+                tooltip: 'Display Themes',
+                onPressed: () => showArionThemePicker(context, asSheet: false),
+              ),
               PopupMenuButton<String>(
-                icon: Icon(Icons.download, size: 20),
+                icon: const Icon(Icons.download, size: 20),
                 tooltip: 'Export Data',
                 color: RacingTheme.panel,
                 onSelected: (val) => _handleExport(val, provider),
@@ -372,20 +379,20 @@ class _TopBarState extends State<TopBar> {
                   PopupMenuItem(value: 'PDF', child: Text('Export PDF')),
                 ],
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               ElevatedButton.icon(
-                icon: Icon(Icons.folder_open, size: 16),
-                label: Text('LOAD LOG'),
+                icon: const Icon(Icons.folder_open, size: 16),
+                label: const Text('LOAD LOG'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: RacingTheme.primaryAccent,
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
-                  minimumSize: const Size(0, 32),
+                  foregroundColor: RacingTheme.primaryAccentText,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  minimumSize: const Size(0, 34),
                 ),
                 onPressed: () => _pickAndLoadFile(provider),
               ),
               const SizedBox(width: 8),
-              ElevatedButton.icon(
+              OutlinedButton.icon(
                 icon: Container(
                   width: 8,
                   height: 8,
@@ -394,37 +401,50 @@ class _TopBarState extends State<TopBar> {
                     shape: BoxShape.circle,
                   ),
                 ),
-                label: Text(_serialService.isConnected ? 'DISCONNECT' : 'CONNECT'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: RacingTheme.border,
+                label: Text(_serialService.isConnected ? 'DISCONNECT' : 'SERIAL'),
+                style: OutlinedButton.styleFrom(
                   foregroundColor: RacingTheme.textPrimary,
+                  side: BorderSide(color: RacingTheme.border),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
+                  minimumSize: const Size(0, 34),
                 ),
-                onPressed: () {
-                  final provider = Provider.of<DaqProvider>(context, listen: false);
-                  if (provider.selectedPort != null) {
-                    if (_serialService.isConnected) {
-                      _serialService.disconnect();
-                      _telemetrySub?.cancel();
-                      _rawLogsSub?.cancel();
-                      setState(() {});
-                    } else {
-                      _serialService.connect(provider.selectedPort!).then((_) {
-                        _telemetrySub = _serialService.telemetryStream.listen((data) {
-                          provider.updateLiveSensorValues(data);
-                        });
-                        _rawLogsSub = _serialService.rawLogsStream.listen((line) {
-                          if (!provider.pauseAutoScroll) {
-                            provider.addRawSerialLog(line);
-                          }
-                        });
-                        setState(() {});
-                      });
+                onPressed: () async {
+                  if (_serialService.isConnected) {
+                    _serialService.disconnect();
+                    _telemetrySub?.cancel();
+                    _rawLogsSub?.cancel();
+                    if (mounted) setState(() {});
+                    return;
+                  }
+                  if (state.selectedPort == null) {
+                    await _loadPorts();
+                    if (!context.mounted) return;
+                    if (provider.selectedPort == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('No USB/COM serial device detected.')),
+                      );
+                      return;
+                    }
+                  }
+                  try {
+                    await _serialService.connect(provider.selectedPort!);
+                    _telemetrySub = _serialService.telemetryStream.listen(provider.updateLiveSensorValues);
+                    _rawLogsSub = _serialService.rawLogsStream.listen((line) {
+                      if (!provider.pauseAutoScroll) {
+                        provider.addRawSerialLog(line);
+                      }
+                    });
+                    if (mounted) setState(() {});
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Serial connection failed: $e'), backgroundColor: RacingTheme.danger),
+                      );
                     }
                   }
                 },
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 4),
             ],
           ),
         );

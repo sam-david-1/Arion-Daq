@@ -7,9 +7,8 @@ import '../services/settings_service.dart';
 import '../services/ai_service.dart';
 import '../services/math_channel_service.dart';
 import '../services/parameter_registry.dart';
+import '../theme/arion_themes.dart';
 import '../theme/racing_theme.dart';
-import '../main.dart';
-import 'dart:convert' as dart_convert;
 
 class ChatMessage {
   final String role;
@@ -26,9 +25,14 @@ class DaqProvider extends ChangeNotifier {
   int _totalDurationMs = 0;
 
   double? _crosshairTime;
-  
-  bool _isLightMode = false;
-  bool get isLightMode => _isLightMode;
+  final ValueNotifier<double?> crosshairTimeNotifier = ValueNotifier<double?>(null);
+  final ValueNotifier<int> playbackTimeNotifier = ValueNotifier<int>(0);
+
+  String _selectedThemeId = SettingsService().selectedThemeId;
+  String _lastDarkThemeId = ArionThemes.defaultThemeId;
+  String get selectedThemeId => _selectedThemeId;
+  ArionThemePreset get currentTheme => ArionThemes.byId(_selectedThemeId);
+  bool get isLightMode => currentTheme.isLight;
 
   // Serial Logs
   final List<String> _rawSerialLogs = [];
@@ -81,27 +85,31 @@ class DaqProvider extends ChangeNotifier {
   double? _minAngle;
   double? _avgAngle;
   double? _rangeAngle;
+  double? _maxSpeed;
   
   int _sampleCount = 0;
   double _sampleRate = 0.0;
+  int _chartSettingsVersion = 0;
+  int get chartSettingsVersion => _chartSettingsVersion;
+  double? get maxSpeed => _maxSpeed;
 
   // Histograms (Maps of Bin -> Time in seconds)
-  Map<String, double> _tpsHistogram = {};
-  Map<String, double> _brakeHistogram = {};
-  Map<String, double> _steeringHistogram = {};
+  final Map<String, double> _tpsHistogram = {};
+  final Map<String, double> _brakeHistogram = {};
+  final Map<String, double> _steeringHistogram = {};
 
   // Alerts
   bool _alertsEnabled = true;
-  List<Map<String, dynamic>> _alerts = [];
+  final List<Map<String, dynamic>> _alerts = [];
   
   // G-G Trail Buffer (last 100 points)
   final List<Offset> _ggTrail = [];
 
   // ── Performance: Cached chart data ──
   // Full-resolution FlSpot lists per channel (built once on data load)
-  Map<String, List<FlSpot>> _cachedSpots = {};
+  final Map<String, List<FlSpot>> _cachedSpots = {};
   // Downsampled FlSpot lists (~2000 points) for chart rendering
-  Map<String, List<FlSpot>> _downsampledSpots = {};
+  final Map<String, List<FlSpot>> _downsampledSpots = {};
   Map<String, List<FlSpot>> get cachedSpots => _cachedSpots;
   Map<String, List<FlSpot>> get downsampledSpots => _downsampledSpots;
 
@@ -112,12 +120,13 @@ class DaqProvider extends ChangeNotifier {
   double get cachedFrictionRadius => _cachedFrictionRadius;
 
   // AI Chat and Context
-  List<ChatMessage> _chatHistory = [];
+  final List<ChatMessage> _chatHistory = [];
   bool _isAiSidebarMode = SettingsService().isAiSidebarMode;
   double _sidebarWidth = 350.0;
   String _activeTabName = 'OVERVIEW';
   bool _isAiLoading = false;
-  List<Map> _aiAlerts = [];
+  final List<Map> _aiAlerts = [];
+  bool _disposed = false;
   
   List<CustomChannel> _customChannels = [];
   List<CustomChannel> get customChannels => _customChannels;
@@ -128,26 +137,6 @@ class DaqProvider extends ChangeNotifier {
   
   void forceRefresh() {
     notifyListeners();
-  }
-
-  Future<void> reloadSettings() async {
-    await SettingsService().init();
-    
-    _loadCustomChannels();
-
-    if (SettingsService().autoLoadLastSession) {
-      _autoLoadLastSession();
-    }
-  }
-  
-  Future<void> _initProvider() async {
-    await SettingsService().init();
-    
-    _loadCustomChannels();
-
-    if (SettingsService().autoLoadLastSession) {
-      _autoLoadLastSession();
-    }
   }
 
   void _loadCustomChannels() {
@@ -184,6 +173,7 @@ class DaqProvider extends ChangeNotifier {
       _generateHistograms();
       _buildCachedSpots();
       _buildCachedGGMetrics();
+      _buildChannelAnalysisCache();
     }
     notifyListeners();
   }
@@ -262,12 +252,52 @@ class DaqProvider extends ChangeNotifier {
   final Map<String, Map<String, double>> _channelStats = {};
   Map<String, Map<String, double>> get channelStats => _channelStats;
 
+  // Cached per-channel distribution/analysis (computed once on data load)
+  final Map<String, Map<String, dynamic>> _channelAnalysisCache = {};
+  Map<String, dynamic> getChannelAnalysis(String channel) => _channelAnalysisCache[channel] ?? const {};
+
+  Future<void> reloadSettings() async {
+    await SettingsService().init();
+    if (_disposed) return;
+    _selectedThemeId = SettingsService().selectedThemeId;
+    if (!currentTheme.isLight) _lastDarkThemeId = _selectedThemeId;
+    RacingTheme.applyPreset(currentTheme);
+
+    _loadCustomChannels();
+    _chartSettingsVersion++;
+    if (_loadedLogData.isNotEmpty) {
+      _calculateStats();
+      _generateAlerts();
+      _generateHistograms();
+      _buildCachedSpots();
+      _buildChannelAnalysisCache();
+    }
+    notifyListeners();
+  }
+  
+  Future<void> _initProvider() async {
+    await SettingsService().init();
+    if (_disposed) return;
+    _selectedThemeId = SettingsService().selectedThemeId;
+    if (!currentTheme.isLight) _lastDarkThemeId = _selectedThemeId;
+    RacingTheme.applyPreset(currentTheme);
+
+    _loadCustomChannels();
+
+    if (SettingsService().autoLoadLastSession) {
+      await _autoLoadLastSession();
+    }
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
 
 
   void setCrosshairTime(double? time) {
     if (_crosshairTime != time) {
       _crosshairTime = time;
-      notifyListeners();
+      crosshairTimeNotifier.value = time;
     }
   }
 
@@ -334,13 +364,10 @@ class DaqProvider extends ChangeNotifier {
         timer.cancel();
       }
       
-      if (_loadedLogData.isNotEmpty) {
-        final idx = _binarySearchIndex(_currentTimestampMs);
-        _updateLiveSensorValuesInternal(_loadedLogData[idx]);
-      }
-      
+      _loadedLogData.isNotEmpty ? _updateLiveSensorValuesInternal(_loadedLogData[_binarySearchIndex(_currentTimestampMs)]) : null;
+      playbackTimeNotifier.value = _currentTimestampMs;
       _crosshairTime = _currentTimestampMs.toDouble();
-      
+      crosshairTimeNotifier.value = _crosshairTime;
       notifyListeners();
     });
   }
@@ -353,12 +380,15 @@ class DaqProvider extends ChangeNotifier {
   }
 
   void seekTo(int timestampMs) {
-    _currentTimestampMs = timestampMs.clamp(0, _totalDurationMs);
+    final maxDur = _totalDurationMs > 0 ? _totalDurationMs : 0;
+    _currentTimestampMs = timestampMs.clamp(0, maxDur);
     if (_loadedLogData.isNotEmpty) {
         final idx = _binarySearchIndex(_currentTimestampMs);
         _updateLiveSensorValuesInternal(_loadedLogData[idx]);
     }
+    playbackTimeNotifier.value = _currentTimestampMs;
     _crosshairTime = _currentTimestampMs.toDouble();
+    crosshairTimeNotifier.value = _crosshairTime;
     notifyListeners();
   }
   
@@ -382,9 +412,11 @@ class DaqProvider extends ChangeNotifier {
     // Build ggTrail from any available lateral/longitudinal G source
     double? latG = _currentSensorValues['Lateral G'] 
         ?? _currentSensorValues['LatAccel_G'] 
+        ?? _currentSensorValues['ay_g']
         ?? _currentSensorValues['Ay'];
     double? longG = _currentSensorValues['Longitudinal G'] 
         ?? _currentSensorValues['LongAccel_G'] 
+        ?? _currentSensorValues['ax_g']
         ?? _currentSensorValues['Ax'];
     // Fallback to raw gyro (divided by sensitivity)
     if (latG == null) {
@@ -465,7 +497,12 @@ File: ${SettingsService().getSessionHistory().isNotEmpty ? SettingsService().get
 Sample Rate: ${_sampleRate.toStringAsFixed(1)}Hz | Samples: $_sampleCount
 
 CHANNEL STATISTICS:
-${_channelStats.entries.map((e) => '${e.key}: min=${e.value['min']?.toStringAsFixed(1) ?? 'N/A'} max=${e.value['max']?.toStringAsFixed(1) ?? 'N/A'} avg=${e.value['avg']?.toStringAsFixed(1) ?? 'N/A'}').join('\n')}
+${_channelStats.entries.map((e) {
+  final def = ParameterRegistry().getParameter(e.key);
+  final label = def.displayName == e.key ? e.key : '${def.displayName} (${e.key})';
+  final unitSuffix = def.unit.isNotEmpty ? ' ${def.unit}' : '';
+  return '$label: min=${e.value['min']?.toStringAsFixed(2) ?? 'N/A'}$unitSuffix max=${e.value['max']?.toStringAsFixed(2) ?? 'N/A'}$unitSuffix avg=${e.value['avg']?.toStringAsFixed(2) ?? 'N/A'}$unitSuffix';
+}).join('\n')}
 
 DETECTED ALERT EVENTS:
 ${_alerts.map((a) => '${a['time'] / 1000}s: ${a['event']}').join('\n')}
@@ -521,10 +558,8 @@ Use engineering terminology appropriate for FSAE competition.
     _generateHistograms();
     _buildCachedSpots();   // ← Performance: build once
     _buildCachedGGMetrics(); // ← Performance: compute max G once
+    _buildChannelAnalysisCache(); // ← Performance: compute histograms & stats once
     _chatHistory.clear(); // Clear chat on new CSV
-    
-    // Auto AI Analysis
-    // _triggerAutoAnalysis();
     
     // Save to history
     SettingsService().addSessionToHistory({
@@ -538,6 +573,26 @@ Use engineering terminology appropriate for FSAE competition.
     });
     
     seekTo(0);
+  }
+
+  void clearSession() {
+    _playbackTimer?.cancel();
+    _isPlaying = false;
+    _loadedLogData = [];
+    _loadedFileName = 'None';
+    _totalDurationMs = 0;
+    _currentTimestampMs = 0;
+    _availableChannels = [];
+    _selectedOverlayChannels = [];
+    _currentSensorValues = {};
+    _cachedSpots.clear();
+    _downsampledSpots.clear();
+    _channelStats.clear();
+    _channelAnalysisCache.clear();
+    _alerts.clear();
+    _ggTrail.clear();
+    playbackTimeNotifier.value = 0;
+    crosshairTimeNotifier.value = null;
     notifyListeners();
   }
 
@@ -547,25 +602,88 @@ Use engineering terminology appropriate for FSAE competition.
     _downsampledSpots.clear();
     if (_loadedLogData.isEmpty) return;
 
-    // Build full-resolution spots for each numeric channel
+    final bool smooth = SettingsService().enableTelemetrySmoothing;
+
+    // Build full-resolution (optionally smoothed) spots for each numeric channel
     for (String channel in _availableChannels) {
-      List<FlSpot> spots = [];
+      final rawSpots = <FlSpot>[];
       for (var item in _loadedLogData) {
-        double t = (item['Time_ms'] as num).toDouble();
-        var val = item[channel];
+        final double t = (item['Time_ms'] as num).toDouble();
+        final val = item[channel];
         if (val != null && val is num) {
-          spots.add(FlSpot(t, val.toDouble()));
+          rawSpots.add(FlSpot(t, val.toDouble()));
         }
       }
+
+      final spots = smooth && rawSpots.length >= 5 ? _applyMovingAverage(rawSpots, 5) : rawSpots;
       _cachedSpots[channel] = spots;
 
-      // Downsample to ~2000 points for chart rendering
-      if (spots.length > 2000) {
-        _downsampledSpots[channel] = _downsample(spots, 2000);
+      // Downsample overview cache to ~700 crisp points
+      if (spots.length > 700) {
+        _downsampledSpots[channel] = _downsample(spots, 700);
       } else {
         _downsampledSpots[channel] = spots;
       }
     }
+  }
+
+  /// Centered moving average filter preserving endpoints cleanly.
+  static List<FlSpot> _applyMovingAverage(List<FlSpot> data, int window) {
+    final half = window ~/ 2;
+    final result = List<FlSpot>.generate(data.length, (i) {
+      final start = (i - half).clamp(0, data.length - 1);
+      final end = (i + half).clamp(0, data.length - 1);
+      double sum = 0;
+      int count = 0;
+      for (int k = start; k <= end; k++) {
+        sum += data[k].y;
+        count++;
+      }
+      return FlSpot(data[i].x, sum / count);
+    });
+    return result;
+  }
+
+  /// Slices full-resolution spots to [minX, maxX] with 1-sample boundary padding
+  /// and downsamples only if the visible slice exceeds [maxPoints].
+  List<FlSpot> getWindowSpots(String channel, double minX, double maxX, {int maxPoints = 650}) {
+    final all = _cachedSpots[channel];
+    if (all == null || all.isEmpty) return const [];
+    if (minX <= all.first.x && maxX >= all.last.x) {
+      return all.length > maxPoints ? (_downsampledSpots[channel] ?? _downsample(all, maxPoints)) : all;
+    }
+
+    // Binary search for start index
+    int lo = 0, hi = all.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (all[mid].x < minX) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    final int startIdx = (lo - 1).clamp(0, all.length - 1);
+
+    // Binary search for end index
+    lo = startIdx;
+    hi = all.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) >> 1;
+      if (all[mid].x > maxX) {
+        hi = mid - 1;
+      } else {
+        lo = mid;
+      }
+    }
+    final int endIdx = (lo + 1).clamp(0, all.length - 1);
+    if (endIdx < startIdx) return const [];
+
+    final slice = all.sublist(startIdx, endIdx + 1);
+    if (slice.length > maxPoints) {
+      return _downsample(slice, maxPoints);
+    }
+    return slice;
   }
 
   /// Largest-Triangle-Three-Buckets downsampling
@@ -651,74 +769,14 @@ Use engineering terminology appropriate for FSAE competition.
     }
     return null;
   }
-
-
-  Future<void> _triggerAutoAnalysis() async {
-    if (SettingsService().groqApiKey.isEmpty) {
-      addChatMessage(ChatMessage(role: 'ai', content: 'Set API key in Settings → AI Configuration to enable AI', model: 'groq', timestamp: DateTime.now()));
-      _isAiLoading = false;
-      notifyListeners();
-      return;
-    }
-    _isAiLoading = true;
-    _aiAlerts.clear();
-    notifyListeners();
-
-    String contextStr = buildAiContext();
-    
-    // 1. 3-point analysis
-    String res1 = await AiService.ask('', contextStr, [], 'Provide a concise 3-point session analysis covering:\n1. Throttle usage patterns\n2. Braking events and efficiency\n3. Any anomalies or concerns detected\nKeep each point to 1-2 sentences.');
-    if (res1.isNotEmpty && !res1.startsWith('Error')) {
-      addChatMessage(ChatMessage(role: 'assistant', content: res1, model: 'groq', timestamp: DateTime.now()));
-    }
-
-    String res2 = await AiService.ask('', contextStr, [], 'Identify concerning patterns in this telemetry.\nFormat each as: [SEVERITY] [CHANNEL] @[TIME]s: [description]\nSeverity options: INFO, WARNING, DANGER\nMaximum 5 findings.');
-    if (!res2.startsWith("Error")) {
-      final lines = res2.split('\n');
-      for (var line in lines) {
-        if (line.contains('[') && line.contains('] @') && line.contains('s:')) {
-           try {
-             final sevMatch = RegExp(r'\[(.*?)\]').firstMatch(line);
-             final chanMatch = RegExp(r'\] \[(.*?)\] @').firstMatch(line);
-             final timeMatch = RegExp(r'@(.*?)s:').firstMatch(line);
-             final descMatch = RegExp(r's: (.*)').firstMatch(line);
-             
-             if (sevMatch != null && chanMatch != null && timeMatch != null && descMatch != null) {
-               _aiAlerts.add({
-                 'time': (double.parse(timeMatch.group(1)!.trim()) * 1000).toDouble(),
-                 'channel': chanMatch.group(1),
-                 'event': '🤖 AI: ${descMatch.group(1)}',
-                 'severity': sevMatch.group(1)!.trim(),
-               });
-             }
-           } catch(e) {
-             debugPrint('Error parsing AI alert: $line');
-           }
-        }
-      }
-    }
-
-    _isAiLoading = false;
-    notifyListeners();
-
-    // Small toast notification bottom right
-    scaffoldMessengerKey.currentState?.showSnackBar(
-      SnackBar(
-        content: const Text('AI Analysis Complete ✦', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-        backgroundColor: RacingTheme.primaryAccent,
-        duration: const Duration(seconds: 3),
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.only(bottom: 20, right: 20, left: 600),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-    );
-  }
   
   void _calculateStats() {
     if (_loadedLogData.isEmpty) return;
     
     _sampleCount = _loadedLogData.length;
-    _sampleRate = _sampleCount / (_totalDurationMs / 1000.0);
+    final durationSec = _totalDurationMs / 1000.0;
+    _sampleRate = (durationSec > 0 && _sampleCount > 1) ? _sampleCount / durationSec : 0.0;
+    final sampleDt = _sampleRate > 0 ? (1.0 / _sampleRate) : 0.0;
     
     double sumTps = 0;
     double sumBrake = 0;
@@ -731,6 +789,7 @@ Use engineering terminology appropriate for FSAE competition.
     _maxTps = null; _minTps = null; _avgTps = null; _wotTime = 0;
     _maxBrake = null; _minBrake = null; _avgBrake = null; _brakeSpikeCount = 0;
     _maxAngle = null; _minAngle = null; _avgAngle = null; _rangeAngle = null;
+    _maxSpeed = null;
     
     double wotThreshold = SettingsService().tpsWotThreshold;
     double brakeWarn = SettingsService().brakeWarningThreshold;
@@ -757,16 +816,29 @@ Use engineering terminology appropriate for FSAE competition.
         }
       }
 
-      double? tps = item['TPS_Deg'] as double?;
-      double? brake = item['Brake_Bar'] as double?;
-      double? angle = item['Angle'] as double?;
+      double? numAlias(List<String> keys) {
+        for (final k in keys) {
+          final v = item[k];
+          if (v is num) return v.toDouble();
+        }
+        return null;
+      }
+
+      double? tps = numAlias(['TPS_Deg', 'tps_pct', 'Throttle_percent', 'Throttle_pc']);
+      double? brake = numAlias(['Brake_Bar', 'FrontBrake_bar', 'FrontBrake']) ??
+          (item['bps_front_kpa'] is num ? (item['bps_front_kpa'] as num).toDouble() / 100.0 : null);
+      double? angle = numAlias(['Angle', 'Steering_Deg', 'steer_deg']);
+      double? speed = numAlias(['speed_kmh', 'Wheel_Speed', 'Vehicle Speed', 'GPS_Speed', 'gps_speed_kmh']);
+      if (speed != null && (_maxSpeed == null || speed > _maxSpeed!)) {
+        _maxSpeed = speed;
+      }
       
       if (tps != null) {
         if (_maxTps == null || tps > _maxTps!) _maxTps = tps;
         if (_minTps == null || tps < _minTps!) _minTps = tps;
         sumTps += tps;
         tpsCount++;
-        if (tps >= wotThreshold) _wotTime += (1.0 / _sampleRate);
+        if (tps >= wotThreshold) _wotTime += sampleDt;
       }
       
       if (brake != null) {
@@ -774,7 +846,7 @@ Use engineering terminology appropriate for FSAE competition.
         if (_minBrake == null || brake < _minBrake!) _minBrake = brake;
         sumBrake += brake;
         brakeCount++;
-        if (brake > brakeWarn) _brakeSpikeCount++; // rough estimation
+        if (brake > brakeWarn) _brakeSpikeCount++;
       }
       
       if (angle != null) {
@@ -791,7 +863,6 @@ Use engineering terminology appropriate for FSAE competition.
       }
     });
 
-    
     if (tpsCount > 0) _avgTps = sumTps / tpsCount;
     if (brakeCount > 0) _avgBrake = sumBrake / brakeCount;
     if (angleCount > 0) {
@@ -800,11 +871,90 @@ Use engineering terminology appropriate for FSAE competition.
     }
   }
 
+  void _buildChannelAnalysisCache() {
+    _channelAnalysisCache.clear();
+    if (_loadedLogData.isEmpty) return;
+
+    final double dt = _sampleRate > 0 ? 1.0 / _sampleRate : 0.02;
+
+    for (final channel in _availableChannels) {
+      double minVal = double.infinity;
+      double maxVal = double.negativeInfinity;
+      double sum = 0;
+      int count = 0;
+      double prevV = 0.0;
+      double totalDerivative = 0.0;
+
+      for (final item in _loadedLogData) {
+        final raw = item[channel];
+        if (raw is num) {
+          final v = raw.toDouble();
+          if (v < minVal) minVal = v;
+          if (v > maxVal) maxVal = v;
+          sum += v;
+          if (count > 0) {
+            totalDerivative += (v - prevV).abs();
+          }
+          prevV = v;
+          count++;
+        }
+      }
+      if (count == 0) continue;
+
+      final avg = sum / count;
+      final hist = <String, double>{};
+      if (maxVal > minVal && _sampleRate > 0) {
+        final range = maxVal - minVal;
+        final binSize = range / 10.0;
+        if (binSize > 0) {
+          for (final item in _loadedLogData) {
+            final raw = item[channel];
+            if (raw is num) {
+              final v = raw.toDouble();
+              int binIndex = ((v - minVal) / binSize).floor();
+              if (binIndex >= 10) binIndex = 9;
+              if (binIndex < 0) binIndex = 0;
+              final binStart = minVal + (binIndex * binSize);
+              final key = '${binStart.toStringAsFixed(1)}-${(binStart + binSize).toStringAsFixed(1)}';
+              hist[key] = (hist[key] ?? 0.0) + dt;
+            }
+          }
+        }
+      }
+
+      double varianceSum = 0;
+      double timeInZone = 0;
+      final threshold = maxVal * 0.8;
+      for (final item in _loadedLogData) {
+        final raw = item[channel];
+        if (raw is num) {
+          final v = raw.toDouble();
+          varianceSum += (v - avg) * (v - avg);
+          if (v >= threshold) timeInZone += dt;
+        }
+      }
+
+      _channelAnalysisCache[channel] = {
+        'min': minVal,
+        'max': maxVal,
+        'avg': avg,
+        'range': maxVal - minVal,
+        'histogram': hist,
+        'stdDev': math.sqrt(varianceSum / count),
+        'timeInZone': timeInZone,
+        'aggression': totalDerivative / count,
+      };
+    }
+  }
+
   void _computeDerivedChannelsForDataset() {
     if (_loadedLogData.isEmpty) return;
     
-    double sampleRate = _loadedLogData.length / (_totalDurationMs / 1000.0);
-    double dt = 1.0 / (sampleRate > 0 ? sampleRate : 1.0);
+    final double durationSec = _totalDurationMs / 1000.0;
+    final double sampleRate = (durationSec > 0 && _loadedLogData.length > 1)
+        ? _loadedLogData.length / durationSec
+        : 50.0;
+    final double dt = sampleRate > 0 ? (1.0 / sampleRate) : 0.02;
 
     bool calcThrottleRate = SettingsService().getDerivedChannelToggle('Throttle Rate');
     bool calcBrakeRate = SettingsService().getDerivedChannelToggle('Brake Rate');
@@ -822,12 +972,25 @@ Use engineering terminology appropriate for FSAE competition.
     bool calcTireRate = SettingsService().getDerivedChannelToggle('L Tire Heating Rate');
     bool calcBatDrop = SettingsService().getDerivedChannelToggle('Voltage Drop');
     bool calcState = SettingsService().getDerivedChannelToggle('Vehicle_State');
-    
+
+    final firstKeys = _loadedLogData.first.keys.toSet();
+    final bool hasRawLongG = firstKeys.any(
+      (k) => const {'Accel_X', 'Ax', 'LongAccel_G', 'LongAccel_', 'ax_g', 'Longitudinal G'}.contains(k),
+    );
+    final bool hasRawLatG = firstKeys.any(
+      (k) => const {'Accel_Y', 'Ay', 'LatAccel_G', 'LatAccel_', 'ay_g', 'Lateral G'}.contains(k),
+    );
+    final bool hasRawSpeed = firstKeys.any(
+      (k) => const {'Wheel_Speed', 'Vehicle_Speed', 'speed_kmh', 'GPS_Speed', 'gps_speed_kmh', 'Vehicle Speed'}.contains(k),
+    );
+
     double maxBattery = 0.0;
     if (calcBatDrop) {
       for (var row in _loadedLogData) {
-        double? v = row['Battery_V'] as double?;
-        if (v != null && v > maxBattery) maxBattery = v;
+        final rawBat = row['Battery_V'] ?? row['battery_v'];
+        if (rawBat is num && rawBat.toDouble() > maxBattery) {
+          maxBattery = rawBat.toDouble();
+        }
       }
     }
     
@@ -846,73 +1009,79 @@ Use engineering terminology appropriate for FSAE competition.
       }
     }
 
-    double prevTps = 0;
-    double prevBrake = 0;
+    double? prevTps;
+    double? prevBrake;
     double prevSpeed = 0;
-    double prevLongG = 0;
-    Map<String, double> prevTire = {'L': 0, 'R': 0};
+    double? prevLongG;
+    double? prevTireL;
+    double? prevTireR;
 
     for (int i = 0; i < _loadedLogData.length; i++) {
       var row = _loadedLogData[i];
       
       double? getD(String k) => row[k] != null ? (row[k] as num).toDouble() : null;
 
-      double? tps = getD('TPS_Deg') ?? getD('Throttle_percent');
-      double? brakeF = getD('Brake_Bar') ?? getD('FrontBrake_bar');
-      double? brakeR = getD('Brake_Rear') ?? getD('RearBrake_bar');
+      double? tps = getD('TPS_Deg') ?? getD('Throttle_percent') ?? getD('Throttle_pc') ?? getD('tps_pct');
+      double? brakeF = getD('Brake_Bar') ??
+          getD('FrontBrake_bar') ??
+          getD('FrontBrake') ??
+          (getD('bps_front_kpa') != null ? getD('bps_front_kpa')! / 100.0 : null);
+      double? brakeR = getD('Brake_Rear') ??
+          getD('RearBrake_bar') ??
+          getD('RearBrake') ??
+          (getD('bps_rear_kpa') != null ? getD('bps_rear_kpa')! / 100.0 : null);
       double? gyroY = getD('Gyro_Y') ?? getD('Gy');
-      double? gyroZ = getD('Gyro_Z') ?? getD('Gz');
-      double? accelX = getD('Accel_X') ?? getD('Ax') ?? getD('LongAccel_G');
-      double? accelY = getD('Accel_Y') ?? getD('Ay') ?? getD('LatAccel_G');
-      double? speedBase = getD('Wheel_Speed') ?? getD('Vehicle_Speed');
-      double? speedL = getD('Wheel_Speed_L') ?? getD('WheelLeft_kph') ?? getD('WheelLeft_Hz');
-      double? speedR = getD('Wheel_Speed_R') ?? getD('WheelRight_kph') ?? getD('WheelRight_Hz');
+      double? gyroZ = getD('Gyro_Z') ?? getD('Gz') ?? getD('YawRate_c') ?? getD('yaw_dps');
+      double? accelX = getD('Accel_X') ?? getD('Ax') ?? getD('LongAccel_G') ?? getD('LongAccel_') ?? getD('ax_g');
+      double? accelY = getD('Accel_Y') ?? getD('Ay') ?? getD('LatAccel_G') ?? getD('LatAccel_') ?? getD('ay_g');
+      double? speedBase = getD('Wheel_Speed') ?? getD('Vehicle_Speed') ?? getD('speed_kmh');
+      double? speedL = getD('Wheel_Speed_L') ?? getD('WheelLeft_kph') ?? getD('WheelLeft_') ?? getD('WheelLeft_Hz') ?? getD('wheel_fl_kmh');
+      double? speedR = getD('Wheel_Speed_R') ?? getD('WheelRight_kph') ?? getD('WheelRight_') ?? getD('WheelRight_Hz') ?? getD('wheel_fr_kmh');
 
       if (calcThrottleRate && tps != null) {
-        row['Throttle Rate'] = (tps - prevTps) / dt;
+        row['Throttle Rate'] = prevTps != null ? (tps - prevTps) / dt : 0.0;
         prevTps = tps;
       }
       if (calcBrakeRate && brakeF != null) {
-        row['Brake Rate'] = (brakeF - prevBrake) / dt;
+        row['Brake Rate'] = prevBrake != null ? (brakeF - prevBrake) / dt : 0.0;
         prevBrake = brakeF;
       }
       if (calcTotalBrake && brakeF != null) {
-        row['Total Brake Effort'] = brakeF;
+        row['Total Brake Effort'] = brakeR != null ? (brakeF + brakeR) : brakeF;
       }
       if (calcBrakeBias && brakeF != null && brakeR != null) {
-        row['Brake Bias (Front %)'] = (brakeF / (brakeF + brakeR)) * 100.0;
+        final denom = brakeF + brakeR;
+        row['Brake Bias (Front %)'] = denom > 0.001 ? (brakeF / denom) * 100.0 : 50.0;
       }
       
       double? speedToUse = speedBase;
       if (speedToUse == null && speedL != null && speedR != null) {
         speedToUse = (speedL + speedR) / 2.0;
       }
-      if (calcSpeed && speedToUse != null && getD('GPS_Speed') == null) {
-         row['Vehicle Speed'] = speedToUse;
+      if (calcSpeed && !hasRawSpeed && speedToUse != null) {
+        row['Vehicle Speed'] = speedToUse;
       }
       if (calcSpeedDiff && speedL != null && speedR != null) {
-         row['Wheel Speed Diff'] = (speedL - speedR).abs();
+        row['Wheel Speed Diff'] = (speedL - speedR).abs();
       }
 
-      double? currentLongG;
-      if (calcLongG) {
+      double? currentLongG = accelX;
+      if (currentLongG == null && calcLongG) {
         if (gyroY != null) currentLongG = gyroY / 131.0;
-        if (accelX != null) currentLongG = accelX;
         if (currentLongG == null && speedToUse != null) {
           double v1 = prevSpeed / 3.6;
           double v2 = speedToUse / 3.6;
           currentLongG = ((v2 - v1) / dt) / 9.81;
         }
-        if (currentLongG != null) {
+        if (currentLongG != null && !hasRawLongG) {
           row['Longitudinal G'] = currentLongG;
         }
-        if (speedToUse != null) prevSpeed = speedToUse;
       }
+      if (speedToUse != null) prevSpeed = speedToUse;
       
-      double? currentLatG;
-      if (calcLatG) {
-        if (accelY != null) currentLatG = accelY;
-        if (currentLatG != null) row['Lateral G'] = currentLatG;
+      double? currentLatG = accelY;
+      if (calcLatG && currentLatG != null && !hasRawLatG) {
+        row['Lateral G'] = currentLatG;
       }
 
       if (calcTotalG && currentLongG != null && currentLatG != null) {
@@ -920,7 +1089,7 @@ Use engineering terminology appropriate for FSAE competition.
       }
       
       if (calcJerk && currentLongG != null) {
-        row['Longitudinal Jerk'] = (currentLongG - prevLongG) / dt;
+        row['Longitudinal Jerk'] = prevLongG != null ? (currentLongG - prevLongG) / dt : 0.0;
         prevLongG = currentLongG;
       }
 
@@ -939,18 +1108,24 @@ Use engineering terminology appropriate for FSAE competition.
         }
       }
 
-      double? tL = getD('TireTemp_L_Obj');
-      double? tR = getD('TireTemp_R_Obj');
+      double? tL = getD('TireTemp_L_Obj') ?? getD('TireTempL_');
+      double? tR = getD('TireTemp_R_Obj') ?? getD('TireTempRight_C');
       if (calcTireDiff && tL != null && tR != null) {
         row['Tire Temp Diff (L-R)'] = tL - tR;
       }
       if (calcTireRate) {
-        if (tL != null) { row['L Tire Heating Rate'] = (tL - prevTire['L']!) / dt; prevTire['L'] = tL; }
-        if (tR != null) { row['R Tire Heating Rate'] = (tR - prevTire['R']!) / dt; prevTire['R'] = tR; }
+        if (tL != null) {
+          row['L Tire Heating Rate'] = prevTireL != null ? (tL - prevTireL) / dt : 0.0;
+          prevTireL = tL;
+        }
+        if (tR != null) {
+          row['R Tire Heating Rate'] = prevTireR != null ? (tR - prevTireR) / dt : 0.0;
+          prevTireR = tR;
+        }
       }
 
       if (calcBatDrop) {
-        double? bat = getD('Battery_V');
+        double? bat = getD('Battery_V') ?? getD('battery_v');
         if (bat != null) {
           row['Voltage Drop'] = maxBattery - bat;
         }
@@ -1079,21 +1254,22 @@ Use engineering terminology appropriate for FSAE competition.
     double timePerSample = 1.0 / _sampleRate;
 
     for (var item in _loadedLogData) {
-      double? tps = item['TPS_Deg'] as double?;
+      double? tps = (item['TPS_Deg'] as num?)?.toDouble() ?? (item['tps_pct'] as num?)?.toDouble();
       if (tps != null) {
         int bin = (tps / 10).floor() * 10;
         String key = '$bin-${bin + 10}°';
         _tpsHistogram[key] = (_tpsHistogram[key] ?? 0.0) + timePerSample;
       }
 
-      double? brake = item['Brake_Bar'] as double?;
+      double? brake = (item['Brake_Bar'] as num?)?.toDouble() ??
+          (item['bps_front_kpa'] != null ? (item['bps_front_kpa'] as num).toDouble() / 100.0 : null);
       if (brake != null) {
         int bin = (brake / 5).floor() * 5;
         String key = '$bin-${bin + 5}bar';
         _brakeHistogram[key] = (_brakeHistogram[key] ?? 0.0) + timePerSample;
       }
 
-      double? angle = item['Angle'] as double?;
+      double? angle = (item['Angle'] as num?)?.toDouble();
       if (angle != null) {
         int bin = (angle / 20).floor() * 20;
         String key = '$bin-${bin + 20}°';
@@ -1110,10 +1286,23 @@ Use engineering terminology appropriate for FSAE competition.
     notifyListeners();
   }
   
-  void toggleLightMode() {
-    _isLightMode = !_isLightMode;
-    RacingTheme.setLightMode(_isLightMode);
+  Future<void> setTheme(String themeId) async {
+    final preset = ArionThemes.byId(themeId);
+    _selectedThemeId = preset.id;
+    if (!preset.isLight) {
+      _lastDarkThemeId = preset.id;
+    }
+    RacingTheme.applyPreset(preset);
+    await SettingsService().setSelectedThemeId(preset.id);
     notifyListeners();
+  }
+
+  Future<void> toggleLightMode() async {
+    if (isLightMode) {
+      await setTheme(_lastDarkThemeId);
+    } else {
+      await setTheme(ArionThemes.lightThemeId);
+    }
   }
 
   void clearAlerts() {
@@ -1170,8 +1359,18 @@ Use engineering terminology appropriate for FSAE competition.
   }
 
   @override
+  void notifyListeners() {
+    if (!_disposed) {
+      super.notifyListeners();
+    }
+  }
+
+  @override
   void dispose() {
+    _disposed = true;
     _playbackTimer?.cancel();
+    crosshairTimeNotifier.dispose();
+    playbackTimeNotifier.dispose();
     super.dispose();
   }
 }

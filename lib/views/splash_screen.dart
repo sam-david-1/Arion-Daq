@@ -1,7 +1,12 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+
+import '../main.dart';
+import '../mobile_dashboard_shell.dart';
 import '../theme/racing_theme.dart';
-import '../main.dart'; // To access MainDashboardShell
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -12,13 +17,14 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
   late AnimationController _glowController;
+  bool _navigated = false;
 
   @override
   void initState() {
     super.initState();
     _glowController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration: const Duration(milliseconds: 1200),
     )..repeat(reverse: true);
     _startSequence();
   }
@@ -29,150 +35,143 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     super.dispose();
   }
 
+  void _navigateToShell() {
+    if (_navigated || !mounted) return;
+    _navigated = true;
+    final bool isDesktop = kIsWeb || Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 350),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return FadeTransition(
+            opacity: animation,
+            child: isDesktop ? const MainDashboardShell() : const MobileDashboardShell(),
+          );
+        },
+      ),
+    );
+  }
+
   void _startSequence() async {
-    await Future.delayed(const Duration(milliseconds: 3100));
-    if (mounted) {
-      Navigator.of(context).pushReplacement(
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 400),
-          pageBuilder: (context, animation, secondaryAnimation) {
-            return FadeTransition(opacity: animation, child: const MainDashboardShell());
-          },
-        ),
-      );
-    }
+    await Future.delayed(const Duration(milliseconds: 1850));
+    _navigateToShell();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0A0C10),
-      body: Animate(
-        effects: [
-          FadeEffect(begin: 1.0, end: 0.0, delay: 2700.ms, duration: 400.ms),
-        ],
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Phase 1: Logo — transparent, no background box
-              AnimatedBuilder(
-                animation: _glowController,
-                builder: (context, child) {
-                  final glowOpacity = 0.15 + (_glowController.value * 0.35);
-                  return Container(
-                    decoration: BoxDecoration(
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF7DD3FC).withValues(alpha: glowOpacity),
-                          blurRadius: 40,
-                          spreadRadius: 5,
-                        ),
-                      ],
-                    ),
-                    child: child,
-                  );
-                },
-                child: Image.asset(
-                  'assets/images/team_logo.png',
-                  width: 200,
-                  height: 200,
-                  fit: BoxFit.contain,
-                  errorBuilder: (c, e, s) => const SizedBox(width: 200, height: 200),
-                ),
-              )
-                  .animate()
-                  .fadeIn(duration: 800.ms)
-                  .scale(
-                    begin: const Offset(0.3, 0.3),
-                    end: const Offset(1.0, 1.0),
-                    duration: 800.ms,
-                    curve: Curves.elasticOut,
+    final accent = RacingTheme.primaryAccent;
+    return GestureDetector(
+      onTap: _navigateToShell,
+      child: Scaffold(
+        backgroundColor: RacingTheme.background,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedBuilder(
+                  animation: _glowController,
+                  builder: (context, child) {
+                    final glowOpacity = 0.14 + (_glowController.value * 0.28);
+                    return Container(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: accent.withValues(alpha: glowOpacity),
+                            blurRadius: 44,
+                            spreadRadius: 6,
+                          ),
+                        ],
+                      ),
+                      child: child,
+                    );
+                  },
+                  child: Image.asset(
+                    'assets/images/team_logo.png',
+                    width: 170,
+                    height: 170,
+                    fit: BoxFit.contain,
+                    errorBuilder: (c, e, s) => Icon(Icons.speed, size: 96, color: accent),
                   ),
-
-              const SizedBox(height: 40),
-
-              // Phase 2: TEAM ARION — letters slide up one by one
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: "TEAM ARION".split('').map((char) {
-                  return Padding(
-                    padding: EdgeInsets.only(right: char == ' ' ? 20 : 0),
-                    child: Text(
-                      char,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 48,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.3 * 48, // 0.3em
-                      ),
+                )
+                    .animate()
+                    .fadeIn(duration: 500.ms)
+                    .scale(
+                      begin: const Offset(0.75, 0.75),
+                      end: const Offset(1.0, 1.0),
+                      duration: 600.ms,
+                      curve: Curves.easeOutBack,
                     ),
-                  );
-                }).toList().animate(interval: 60.ms)
-                  .fadeIn(delay: 600.ms, duration: 400.ms)
-                  .slideY(begin: 0.5, end: 0, delay: 600.ms, duration: 400.ms, curve: Curves.easeOut),
-              ),
-
-              const SizedBox(height: 20),
-
-              // Phase 3: DAQ DASHBOARD
-              const Text(
-                'DAQ DASHBOARD',
-                style: TextStyle(
-                  color: Color(0xFF7DD3FC),
-                  fontSize: 20,
-                  fontFamily: 'JetBrains Mono',
-                  letterSpacing: 0.2 * 20, // 0.2em
-                ),
-              ).animate()
-                .fadeIn(delay: 1200.ms, duration: 400.ms),
-
-              const SizedBox(height: 12),
-
-              // Phase 4: AR25...
-              Text(
-                'AR25 · DATA ACQUISITION SYSTEM',
-                style: TextStyle(
-                  color: RacingTheme.textMuted,
-                  fontSize: 14,
-                  letterSpacing: 2.0,
-                ),
-              ).animate()
-                .fadeIn(delay: 1600.ms, duration: 400.ms),
-
-              const SizedBox(height: 40),
-
-              // Phase 5: Progress bar
-              SizedBox(
-                width: 300,
-                height: 3,
-                child: Stack(
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        color: RacingTheme.border.withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+                const SizedBox(height: 32),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'TEAM ARION',
+                    style: TextStyle(
+                      color: RacingTheme.textPrimary,
+                      fontSize: 40,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 10,
                     ),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF7DD3FC),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    )
-                        .animate()
-                        .scaleX(
-                          begin: 0,
-                          end: 1,
-                          alignment: Alignment.centerLeft,
-                          delay: 1400.ms,
-                          duration: 1200.ms,
-                          curve: Curves.easeInOut,
+                  ).animate().fadeIn(delay: 250.ms, duration: 400.ms).slideY(begin: 0.2, end: 0),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'DAQ DASHBOARD',
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 16,
+                    fontFamily: 'JetBrains Mono',
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 4,
+                  ),
+                ).animate().fadeIn(delay: 450.ms, duration: 350.ms),
+                const SizedBox(height: 8),
+                Text(
+                  'AR25 · TELEMETRY & PIT SYNC',
+                  style: TextStyle(
+                    color: RacingTheme.textMuted,
+                    fontSize: 12,
+                    letterSpacing: 2.0,
+                  ),
+                ).animate().fadeIn(delay: 600.ms, duration: 350.ms),
+                const SizedBox(height: 32),
+                SizedBox(
+                  width: 240,
+                  height: 3,
+                  child: Stack(
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          color: RacingTheme.border.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(2),
                         ),
-                  ],
+                      ),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: accent,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ).animate().scaleX(
+                            begin: 0,
+                            end: 1,
+                            alignment: Alignment.centerLeft,
+                            delay: 450.ms,
+                            duration: 1150.ms,
+                            curve: Curves.easeInOut,
+                          ),
+                    ],
+                  ),
                 ),
-              ).animate().fadeIn(delay: 1400.ms),
-            ],
+                const SizedBox(height: 16),
+                Text(
+                  'Tap anywhere to skip',
+                  style: TextStyle(color: RacingTheme.textMuted.withValues(alpha: 0.7), fontSize: 11),
+                ).animate().fadeIn(delay: 800.ms),
+              ],
+            ),
           ),
         ),
       ),

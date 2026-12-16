@@ -1,8 +1,9 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:excel/excel.dart' hide Border;
 import 'package:csv/csv.dart';
+import 'package:excel/excel.dart' hide Border;
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import '../theme/racing_theme.dart';
 
 class ConvertTab extends StatefulWidget {
@@ -29,9 +30,13 @@ class _ConvertTabState extends State<ConvertTab> {
 
   Future<void> _pickSourceFile() async {
     List<String> allowedExtensions = [];
-    if (_conversionType.startsWith('CSV')) allowedExtensions = ['csv'];
-    else if (_conversionType.startsWith('Excel')) allowedExtensions = ['xlsx', 'xls'];
-    else if (_conversionType.startsWith('TXT')) allowedExtensions = ['txt'];
+    if (_conversionType.startsWith('CSV')) {
+      allowedExtensions = ['csv'];
+    } else if (_conversionType.startsWith('Excel')) {
+      allowedExtensions = ['xlsx', 'xls'];
+    } else if (_conversionType.startsWith('TXT')) {
+      allowedExtensions = ['txt'];
+    }
 
     FilePickerResult? result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
@@ -87,7 +92,7 @@ class _ConvertTabState extends State<ConvertTab> {
           sheet.insertRowIterables(cellRow, i);
         }
         
-        final outPath = '$_outputDirectory\\$baseName.xlsx';
+        final outPath = p.join(_outputDirectory!, '$baseName.xlsx');
         final bytes = excel.encode();
         if (bytes != null) {
           File(outPath)
@@ -108,7 +113,7 @@ class _ConvertTabState extends State<ConvertTab> {
         }
         
         String csv = const ListToCsvConverter().convert(csvData);
-        final outPath = '$_outputDirectory\\$baseName.csv';
+        final outPath = p.join(_outputDirectory!, '$baseName.csv');
         await File(outPath).writeAsString(csv);
         
       } else if (_conversionType == 'TXT→CSV') {
@@ -123,7 +128,7 @@ class _ConvertTabState extends State<ConvertTab> {
           csvData.add(parts);
         }
         String csv = const ListToCsvConverter().convert(csvData);
-        final outPath = '$_outputDirectory\\$baseName.csv';
+        final outPath = p.join(_outputDirectory!, '$baseName.csv');
         await File(outPath).writeAsString(csv);
         
       } else if (_conversionType == 'CSV→TXT') {
@@ -135,7 +140,7 @@ class _ConvertTabState extends State<ConvertTab> {
           sb.writeln(row.join('\t'));
         }
         
-        final outPath = '$_outputDirectory\\$baseName.txt';
+        final outPath = p.join(_outputDirectory!, '$baseName.txt');
         await File(outPath).writeAsString(sb.toString());
       }
 
@@ -157,13 +162,9 @@ class _ConvertTabState extends State<ConvertTab> {
   Widget build(BuildContext context) {
     return Center(
       child: Container(
-        width: 500,
-        padding: const EdgeInsets.all(32),
-        decoration: BoxDecoration(
-          color: RacingTheme.panel,
-          border: Border.all(color: RacingTheme.border),
-          borderRadius: BorderRadius.circular(8),
-        ),
+        width: 520,
+        padding: const EdgeInsets.all(28),
+        decoration: RacingTheme.cardDecoration(radius: 14),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -308,11 +309,11 @@ class _ConvertTabState extends State<ConvertTab> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: _isConverting 
-                      ? RacingTheme.primaryAccent.withOpacity(0.1)
-                      : (_isSuccess ? RacingTheme.success.withOpacity(0.1) : RacingTheme.danger.withOpacity(0.1)),
+                      ? RacingTheme.primaryAccent.withValues(alpha: 0.1)
+                      : (_isSuccess ? RacingTheme.success.withValues(alpha: 0.1) : RacingTheme.danger.withValues(alpha: 0.1)),
                   border: Border.all(
                     color: _isConverting 
-                        ? RacingTheme.primaryAccent.withOpacity(0.3)
+                        ? RacingTheme.primaryAccent.withValues(alpha: 0.3)
                         : (_isSuccess ? RacingTheme.success : RacingTheme.danger),
                   ),
                   borderRadius: BorderRadius.circular(4),

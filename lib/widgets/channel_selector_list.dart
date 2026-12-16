@@ -68,18 +68,55 @@ class ChannelSelectorList extends StatelessWidget {
               return Theme(
                 data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(
-                  title: Text(group, style: TextStyle(color: RacingTheme.primaryAccent, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+                  title: Text(
+                    group,
+                    style: TextStyle(
+                      color: RacingTheme.primaryAccent,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
                   initiallyExpanded: true,
+                  shape: const Border(),
+                  collapsedShape: const Border(),
                   tilePadding: const EdgeInsets.symmetric(horizontal: 10),
                   childrenPadding: EdgeInsets.zero,
                   children: channels.map((channel) {
-                    var def = ParameterRegistry().getParameter(channel);
+                    final def = ParameterRegistry().getParameter(channel);
+                    final chColor = RacingTheme.channelColor(channel);
+                    final isSelected = selectedChannels.contains(channel);
                     return CheckboxListTile(
-                      title: Text(def.displayName, style: TextStyle(color: RacingTheme.textPrimary, fontSize: 12)),
-                      value: selectedChannels.contains(channel),
+                      title: Row(
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: chColor,
+                              shape: BoxShape.circle,
+                              boxShadow: isSelected
+                                  ? [BoxShadow(color: chColor.withValues(alpha: 0.45), blurRadius: 5)]
+                                  : null,
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              def.displayName,
+                              style: TextStyle(
+                                color: isSelected ? RacingTheme.textPrimary : RacingTheme.textSecondary,
+                                fontSize: 12,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                      value: isSelected,
                       onChanged: (val) => onToggle(channel, val),
-                      activeColor: def.color,
-                      checkColor: RacingTheme.background,
+                      activeColor: chColor,
+                      checkColor: RacingTheme.isLight ? Colors.white : RacingTheme.background,
                       controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                       visualDensity: const VisualDensity(horizontal: -4, vertical: -4),

@@ -1,34 +1,35 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../state/daq_provider.dart';
 import '../../theme/mobile_theme.dart';
-import 'package:fl_chart/fl_chart.dart';
-import 'dart:ui';
+import '../../theme/racing_theme.dart';
 
 class MobileHomeScreen extends StatelessWidget {
   const MobileHomeScreen({super.key});
 
   Widget _buildKpiCard(String title, String value, String unit, Color accent) {
     return Container(
-      width: 140,
-      margin: const EdgeInsets.only(right: 16),
+      width: 148,
+      margin: const EdgeInsets.only(right: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            accent.withOpacity(0.15),
-            MobileTheme.backgroundEnd.withOpacity(0.5),
+            accent.withValues(alpha: 0.18),
+            RacingTheme.panel.withValues(alpha: 0.9),
           ],
         ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: accent.withOpacity(0.3), width: 1),
+        border: Border.all(color: accent.withValues(alpha: 0.38), width: 1.2),
         boxShadow: [
           BoxShadow(
-            color: accent.withOpacity(0.1),
+            color: accent.withValues(alpha: 0.1),
             blurRadius: 16,
-            spreadRadius: 2,
+            spreadRadius: 1,
           ),
         ],
       ),
@@ -36,16 +37,27 @@ class MobileHomeScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(title, style: TextStyle(color: MobileTheme.textMuted, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.1)),
+          Text(
+            title,
+            style: TextStyle(color: MobileTheme.textMuted, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.1),
+          ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Text(value, style: TextStyle(color: MobileTheme.textBright, fontSize: 32, fontWeight: FontWeight.w900, fontFamily: 'Fira Code')),
-              const SizedBox(width: 4),
-              Text(unit, style: TextStyle(color: accent, fontSize: 14, fontWeight: FontWeight.bold)),
+              Flexible(
+                child: Text(
+                  value,
+                  style: TextStyle(color: MobileTheme.textBright, fontSize: 28, fontWeight: FontWeight.w900, fontFamily: 'JetBrains Mono'),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (unit.isNotEmpty) ...[
+                const SizedBox(width: 4),
+                Text(unit, style: TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.bold)),
+              ],
             ],
-          )
+          ),
         ],
       ),
     );
@@ -53,61 +65,61 @@ class MobileHomeScreen extends StatelessWidget {
 
   Widget _buildSparklineCard(BuildContext context, String title, List<FlSpot> spots, Color color) {
     return Container(
-      height: 180,
-      margin: const EdgeInsets.only(bottom: 24),
-      padding: const EdgeInsets.all(20),
-      decoration: MobileTheme.glassDecoration(radius: 24),
+      height: 176,
+      margin: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.all(18),
+      decoration: MobileTheme.glassDecoration(radius: 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                width: 12,
-                height: 12,
+                width: 10,
+                height: 10,
                 decoration: BoxDecoration(
                   color: color,
                   shape: BoxShape.circle,
-                  boxShadow: [BoxShadow(color: color.withOpacity(0.5), blurRadius: 8)],
+                  boxShadow: [BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 8)],
                 ),
               ),
-              const SizedBox(width: 12),
-              Text(title, style: TextStyle(color: MobileTheme.textBright, fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(width: 10),
+              Text(title, style: TextStyle(color: MobileTheme.textBright, fontSize: 15, fontWeight: FontWeight.bold)),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           Expanded(
-            child: spots.isEmpty 
-              ? const Center(child: Text('No Data Available', style: TextStyle(color: MobileTheme.textMuted)))
-              : LineChart(
-                  LineChartData(
-                    clipData: const FlClipData.all(),
-                    lineBarsData: [
-                      LineChartBarData(
-                        spots: spots,
-                        isCurved: true,
-                        color: color,
-                        barWidth: 3,
-                        dotData: const FlDotData(show: false),
-                        belowBarData: BarAreaData(
-                          show: true,
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              color.withOpacity(0.3),
-                              color.withOpacity(0.0),
-                            ],
+            child: spots.isEmpty
+                ? Center(child: Text('No Data Available', style: TextStyle(color: MobileTheme.textMuted)))
+                : LineChart(
+                    LineChartData(
+                      clipData: const FlClipData.all(),
+                      lineBarsData: [
+                        LineChartBarData(
+                          spots: spots,
+                          isCurved: true,
+                          color: color,
+                          barWidth: 2.5,
+                          dotData: const FlDotData(show: false),
+                          belowBarData: BarAreaData(
+                            show: true,
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                color.withValues(alpha: 0.28),
+                                color.withValues(alpha: 0.0),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                    titlesData: const FlTitlesData(show: false),
-                    borderData: FlBorderData(show: false),
-                    gridData: const FlGridData(show: false),
-                    lineTouchData: const LineTouchData(enabled: false),
+                      ],
+                      titlesData: const FlTitlesData(show: false),
+                      borderData: FlBorderData(show: false),
+                      gridData: const FlGridData(show: false),
+                      lineTouchData: const LineTouchData(enabled: false),
+                    ),
                   ),
-                ),
           ),
         ],
       ),
@@ -116,69 +128,89 @@ class MobileHomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<DaqProvider>(
-      builder: (context, provider, child) {
-        bool hasData = provider.loadedLogData.isNotEmpty;
+    return Selector<DaqProvider, ({String themeId, String file, int samples})>(
+      selector: (_, p) => (
+        themeId: p.selectedThemeId,
+        file: p.loadedFileName,
+        samples: p.sampleCount,
+      ),
+      builder: (context, _, _) {
+        final provider = Provider.of<DaqProvider>(context, listen: false);
+        final bool hasData = provider.loadedLogData.isNotEmpty;
 
-        String tpsVal = provider.maxTps?.toStringAsFixed(1) ?? '--';
-        String brakeVal = provider.maxBrake?.toStringAsFixed(1) ?? '--';
-        String durVal = hasData ? (provider.totalDurationMs / 1000).toStringAsFixed(1) : '--';
+        final String tpsVal = provider.maxTps?.toStringAsFixed(1) ?? '--';
+        final String brakeVal = provider.maxBrake?.toStringAsFixed(1) ?? '--';
+        final String durVal = hasData ? (provider.totalDurationMs / 1000).toStringAsFixed(1) : '--';
+        final double? maxSpeed = provider.channelStats['speed_kmh']?['max'] ?? provider.channelStats['Wheel_Speed']?['max'];
+        final String speedVal = maxSpeed != null ? maxSpeed.toStringAsFixed(0) : '--';
 
-        List<FlSpot> tpsSpots = [];
-        List<FlSpot> brakeSpots = [];
-        
-        if (hasData) {
-          int step = (provider.loadedLogData.length / 100).ceil().clamp(1, 1000);
-          for (int i = 0; i < provider.loadedLogData.length; i += step) {
-            var item = provider.loadedLogData[i];
-            double t = item['Time_ms'] as double;
-            if (item['TPS_Deg'] != null) tpsSpots.add(FlSpot(t, item['TPS_Deg']));
-            if (item['Brake_Bar'] != null) brakeSpots.add(FlSpot(t, item['Brake_Bar']));
-          }
-        }
+        final tpsSpots = provider.downsampledSpots['TPS_Deg'] ?? provider.downsampledSpots['tps_pct'] ?? provider.downsampledSpots['Throttle_pc'] ?? [];
+        final brakeSpots = provider.downsampledSpots['Brake_Bar'] ?? provider.downsampledSpots['FrontBrake'] ?? provider.downsampledSpots['bps_front_kpa'] ?? [];
+        final speedSpots = provider.downsampledSpots['speed_kmh'] ?? provider.downsampledSpots['Wheel_Speed'] ?? [];
 
-        return Stack(
+        final speedColor = RacingTheme.channelColor('speed_kmh');
+        final tpsColor = RacingTheme.channelColor('TPS_Deg');
+        final brakeColor = RacingTheme.channelColor('FrontBrake_bar');
+
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+          physics: const BouncingScrollPhysics(),
           children: [
-            // Ambient background glow
-            Positioned(
-              top: -100,
-              right: -50,
-              child: Container(
-                width: 300,
-                height: 300,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: MobileTheme.primaryNeon.withOpacity(0.05),
-                  boxShadow: [BoxShadow(color: MobileTheme.primaryNeon.withOpacity(0.05), blurRadius: 100, spreadRadius: 50)],
+            if (!hasData) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 20),
+                padding: const EdgeInsets.all(20),
+                decoration: MobileTheme.glassDecoration(radius: 20, isActive: true),
+                child: Row(
+                  children: [
+                    Icon(Icons.wifi_tethering, color: MobileTheme.primaryNeon, size: 32),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('READY FOR TELEMETRY', style: TextStyle(color: MobileTheme.textBright, fontWeight: FontWeight.bold, fontSize: 14)),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Tap the folder icon above to open a CSV, or open Pit Sync to download logs from ARION_DAQ.',
+                            style: TextStyle(color: MobileTheme.textMuted, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
+            ],
+            Text(
+              'SESSION METRICS',
+              style: TextStyle(color: MobileTheme.textMuted, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.4),
             ),
-            ListView(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 120), // Bottom padding for floating nav
-              physics: const BouncingScrollPhysics(),
-              children: [
-                Text('SESSION METRICS', style: TextStyle(color: MobileTheme.textMuted, fontSize: 13, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 120,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    clipBehavior: Clip.none,
-                    children: [
-                      _buildKpiCard('THROTTLE', tpsVal, '%', MobileTheme.primaryNeon),
-                      _buildKpiCard('BRAKES', brakeVal, 'bar', MobileTheme.dangerGlow),
-                      _buildKpiCard('TIME', durVal, 's', MobileTheme.successGlow),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 32),
-                Text('TELEMETRY INSIGHTS', style: TextStyle(color: MobileTheme.textMuted, fontSize: 13, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
-                const SizedBox(height: 16),
-                _buildSparklineCard(context, 'Throttle Trace', tpsSpots, MobileTheme.primaryNeon),
-                _buildSparklineCard(context, 'Brake Pressure Trace', brakeSpots, MobileTheme.dangerGlow),
-              ],
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 112,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                clipBehavior: Clip.none,
+                children: [
+                  _buildKpiCard('PEAK SPEED', speedVal, 'km/h', speedColor),
+                  _buildKpiCard('PEAK TPS', tpsVal, '%', tpsColor),
+                  _buildKpiCard('PEAK BRAKE', brakeVal, 'bar', brakeColor),
+                  _buildKpiCard('DURATION', durVal, 's', MobileTheme.secondaryNeon),
+                ],
+              ),
             ),
+            const SizedBox(height: 24),
+            Text(
+              'TELEMETRY INSIGHTS',
+              style: TextStyle(color: MobileTheme.textMuted, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.4),
+            ),
+            const SizedBox(height: 12),
+            if (speedSpots.isNotEmpty)
+              _buildSparklineCard(context, 'Speed Trace (km/h)', speedSpots.take(120).toList(), speedColor),
+            _buildSparklineCard(context, 'Throttle Trace', tpsSpots.take(120).toList(), tpsColor),
+            _buildSparklineCard(context, 'Brake Pressure Trace', brakeSpots.take(120).toList(), brakeColor),
           ],
         );
       },

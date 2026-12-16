@@ -1,59 +1,77 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'racing_theme.dart';
 
 class MobileTheme {
-  // Deep, rich background colors for OLEDs
-  static const Color backgroundStart = Color(0xFF090B10);
-  static const Color backgroundEnd = Color(0xFF141926);
+  static Color get backgroundStart => RacingTheme.current.background;
+  static Color get backgroundEnd => RacingTheme.current.backgroundGradientEnd;
 
-  // Vibrant UI Accents
-  static const Color primaryNeon = Color(0xFF00F0FF); // Cyan Glow
-  static const Color secondaryNeon = Color(0xFFFF007F); // Magenta Glow
-  static const Color successGlow = Color(0xFF00FF88);
-  static const Color dangerGlow = Color(0xFFFF3333);
+  static Color get primaryNeon => RacingTheme.current.secondaryAccent;
+  static Color get secondaryNeon => RacingTheme.current.primaryAccent;
+  static Color get successGlow => RacingTheme.current.success;
+  static Color get dangerGlow => RacingTheme.current.danger;
+  static Color get warningGlow => RacingTheme.current.warning;
 
-  // Text Colors
-  static const Color textBright = Color(0xFFFFFFFF);
-  static const Color textMuted = Color(0xFFA0ABC0);
+  static Color get textBright => RacingTheme.current.textPrimary;
+  static Color get textMuted => RacingTheme.current.textMuted;
 
-  // Glassmorphism Utilities
-  static BoxDecoration glassDecoration({double radius = 24.0, bool isActive = false}) {
+  static BoxDecoration glassDecoration({double radius = 20.0, bool isActive = false}) {
+    final isLight = RacingTheme.isLight;
+    final fill = isLight
+        ? RacingTheme.panel.withValues(alpha: isActive ? 0.96 : 0.88)
+        : RacingTheme.elevatedPanel.withValues(alpha: isActive ? 0.85 : 0.65);
+    final stroke = isActive
+        ? primaryNeon.withValues(alpha: 0.55)
+        : (isLight ? RacingTheme.border : Colors.white.withValues(alpha: 0.08));
+
     return BoxDecoration(
-      color: Colors.white.withOpacity(isActive ? 0.1 : 0.03),
+      color: fill,
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
-        color: Colors.white.withOpacity(isActive ? 0.2 : 0.05),
-        width: 1.5,
+        color: stroke,
+        width: isActive ? 1.5 : 1.0,
       ),
       boxShadow: isActive
           ? [
               BoxShadow(
-                color: primaryNeon.withOpacity(0.2),
+                color: primaryNeon.withValues(alpha: 0.18),
                 blurRadius: 20,
                 spreadRadius: 1,
               )
             ]
-          : [],
+          : isLight
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 14,
+                    offset: const Offset(0, 4),
+                  )
+                ]
+              : [],
     );
   }
 
   static ThemeData getTheme() {
-    final baseTheme = ThemeData.dark();
+    final isLight = RacingTheme.isLight;
+    final baseTheme = isLight ? ThemeData.light() : ThemeData.dark();
 
-    // Modern, rounded font for a premium feel
     final headingFont = GoogleFonts.outfit(color: textBright);
     final dataFont = GoogleFonts.firaCode(color: textBright);
 
     return ThemeData(
-      brightness: Brightness.dark,
+      brightness: isLight ? Brightness.light : Brightness.dark,
       scaffoldBackgroundColor: backgroundStart,
       primaryColor: primaryNeon,
-      colorScheme: const ColorScheme.dark(
+      colorScheme: ColorScheme(
+        brightness: isLight ? Brightness.light : Brightness.dark,
         primary: primaryNeon,
+        onPrimary: RacingTheme.primaryAccentText,
         secondary: secondaryNeon,
+        onSecondary: RacingTheme.primaryAccentText,
         error: dangerGlow,
-        surface: Color(0xFF111520),
+        onError: Colors.white,
+        surface: RacingTheme.panel,
+        onSurface: textBright,
       ),
       textTheme: baseTheme.textTheme.copyWith(
         displayLarge: dataFont.copyWith(fontWeight: FontWeight.w900, fontSize: 36),
@@ -64,6 +82,32 @@ class MobileTheme {
         bodySmall: headingFont.copyWith(fontSize: 13, color: textMuted),
         labelLarge: headingFont.copyWith(fontWeight: FontWeight.w600, fontSize: 14),
         labelSmall: headingFont.copyWith(fontWeight: FontWeight.w500, fontSize: 12, color: textMuted),
+      ),
+      dividerTheme: DividerThemeData(color: RacingTheme.border, space: 1, thickness: 1),
+      cardTheme: CardThemeData(
+        color: RacingTheme.panel,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: RacingTheme.border),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: RacingTheme.primaryAccent,
+          foregroundColor: RacingTheme.primaryAccentText,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: RacingTheme.elevatedPanel,
+        contentTextStyle: headingFont.copyWith(fontSize: 13, color: textBright),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: RacingTheme.border),
+        ),
       ),
     );
   }

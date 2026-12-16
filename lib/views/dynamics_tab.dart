@@ -124,12 +124,12 @@ class DynamicsTab extends StatelessWidget {
                   child: Column(
                     children: [
                       // TOP: Long G readout
-                      _GReadout(label: 'LONG G', value: curLongG, color: const Color(0xFF7DD3FC), fontSize: 20),
+                      _GReadout(label: 'LONG G', value: curLongG, color: RacingTheme.channelColor('Longitudinal G'), fontSize: 20),
                       Expanded(
                         child: Row(
                           children: [
                             // LEFT: Lat L readout
-                            _GReadout(label: 'LAT L', value: -curLatG.abs(), color: const Color(0xFFF59E0B), fontSize: 16, vertical: true),
+                            _GReadout(label: 'LAT L', value: -curLatG.abs(), color: RacingTheme.channelColor('Lateral G'), fontSize: 16, vertical: true),
                             // CENTER: Diagram
                             Expanded(
                               child: LayoutBuilder(
@@ -162,21 +162,21 @@ class DynamicsTab extends StatelessWidget {
                                           Positioned(left: 2, top: 0, bottom: 0, child: Center(child: RotatedBox(quarterTurns: 3, child: Text('Left (-G)', style: RacingTheme.chartTextStyle.copyWith(fontSize: 11, fontWeight: FontWeight.bold))))),
                                           // Position readout box
                                           Positioned(
-                                            top: -24,
-                                            left: -24,
+                                            top: 6,
+                                            left: 6,
                                             child: Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                               decoration: BoxDecoration(
-                                                color: const Color(0xFF111418),
-                                                border: Border.all(color: const Color(0xFF1E2530)),
-                                                borderRadius: BorderRadius.circular(6),
+                                                color: RacingTheme.elevatedPanel.withValues(alpha: 0.92),
+                                                border: Border.all(color: RacingTheme.border),
+                                                borderRadius: BorderRadius.circular(8),
                                               ),
                                               child: Column(
                                                 crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
-                                                  Text('LAT:  ${curLatG >= 0 ? "+" : ""}${curLatG.toStringAsFixed(2)} g', style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 14, color: Colors.white)),
-                                                  Text('LONG: ${curLongG >= 0 ? "+" : ""}${curLongG.toStringAsFixed(2)} g', style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 14, color: Colors.white)),
-                                                  Text('TOTAL: ${totalG.toStringAsFixed(2)} g', style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 14, color: Color(0xFF7DD3FC))),
+                                                  Text('LAT:  ${curLatG >= 0 ? "+" : ""}${curLatG.toStringAsFixed(2)} g', style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 12, color: RacingTheme.channelColor('Lateral G'))),
+                                                  Text('LONG: ${curLongG >= 0 ? "+" : ""}${curLongG.toStringAsFixed(2)} g', style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 12, color: RacingTheme.channelColor('Longitudinal G'))),
+                                                  Text('TOTAL: ${totalG.toStringAsFixed(2)} g', style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 12, fontWeight: FontWeight.bold, color: RacingTheme.channelColor('Total G'))),
                                                 ],
                                               ),
                                             ),
@@ -189,12 +189,12 @@ class DynamicsTab extends StatelessWidget {
                               ),
                             ),
                             // RIGHT: Lat R readout
-                            _GReadout(label: 'LAT R', value: curLatG.abs(), color: const Color(0xFFF59E0B), fontSize: 16, vertical: true),
+                            _GReadout(label: 'LAT R', value: curLatG.abs(), color: RacingTheme.channelColor('Lateral G'), fontSize: 16, vertical: true),
                           ],
                         ),
                       ),
                       // BOTTOM: Brake G readout
-                      _GReadout(label: 'BRAKE G', value: -curLongG.abs(), color: const Color(0xFFEF4444), fontSize: 20),
+                      _GReadout(label: 'BRAKE G', value: -curLongG.abs(), color: RacingTheme.danger, fontSize: 20),
                       // Friction limit label
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
@@ -315,20 +315,65 @@ class DynamicsTab extends StatelessWidget {
     );
   }
 
-  Widget _buildChart(BuildContext context, String title, Color color, List<FlSpot> spots, double minX, double maxX, {double? minY, double? maxY}) {
-    return Container(
-      decoration: BoxDecoration(
-        color: RacingTheme.background,
-        border: Border.all(color: RacingTheme.border),
-      ),
-      child: Stack(
-        children: [
-          ZoomableChart(
-            originalMinX: minX,
-            originalMaxX: maxX,
-            channelName: title,
-            builder: (context, currentMinX, currentMaxX) => RepaintBoundary(
+  static String _formatChannelTitle(ParameterDefinition def) {
+    if (def.unit.isEmpty) return def.displayName;
+    if (def.displayName.contains('(${def.unit})') || def.displayName.contains(def.unit)) {
+      return def.displayName;
+    }
+    return '${def.displayName} (${def.unit})';
+  }
+
+  Widget _buildChart(
+    BuildContext context,
+    DaqProvider provider,
+    String channel,
+    String title,
+    Color color,
+    double minX,
+    double maxX,
+  ) {
+    final stats = provider.channelStats[channel];
+    final String? statsText = stats != null
+        ? 'MIN ${stats['min']!.toStringAsFixed(1)}  ·  AVG ${stats['avg']?.toStringAsFixed(1) ?? '-'}  ·  MAX ${stats['max']!.toStringAsFixed(1)}'
+        : null;
+    final bool isSmoothed = SettingsService().enableTelemetrySmoothing;
+    final double lineWidth = SettingsService().chartLineThickness.clamp(1.0, 2.8);
+    final bool allowDots = SettingsService().showDataPoints;
+
+    return ZoomableChart(
+      originalMinX: minX,
+      originalMaxX: maxX,
+      channelName: title,
+      accentColor: color,
+      statsText: statsText,
+      isSmoothed: isSmoothed,
+      sampleRateHz: provider.sampleRate,
+      builder: (context, currentMinX, currentMaxX) {
+        final spots = provider.getWindowSpots(channel, currentMinX, currentMaxX, maxPoints: 480);
+        if (spots.isEmpty) {
+          return Center(child: Text('No samples in range', style: TextStyle(color: RacingTheme.textMuted)));
+        }
+        double minY = spots.map((s) => s.y).reduce((a, b) => a < b ? a : b);
+        double maxY = spots.map((s) => s.y).reduce((a, b) => a > b ? a : b);
+        if (maxY == minY) {
+          minY -= 1.0;
+          maxY += 1.0;
+        } else {
+          final double pad = (maxY - minY) * 0.14;
+          minY -= pad;
+          maxY += pad;
+        }
+        final double spanMs = (currentMaxX - currentMinX).clamp(1.0, double.infinity);
+        final bool showDotsNow = allowDots && spots.length <= 125;
+
+        return AnimatedBuilder(
+          animation: Listenable.merge([provider.playbackTimeNotifier, provider.crosshairTimeNotifier]),
+          builder: (context, _) {
+            final crosshair = provider.crosshairTimeNotifier.value;
+            final playhead = provider.playbackTimeNotifier.value.toDouble();
+            return RepaintBoundary(
               child: LineChart(
+                duration: Duration.zero,
                 LineChartData(
                   clipData: const FlClipData.all(),
                   minX: currentMinX,
@@ -338,42 +383,69 @@ class DynamicsTab extends StatelessWidget {
                   lineBarsData: [
                     LineChartBarData(
                       spots: spots,
-                      isCurved: false,
+                      isCurved: true,
+                      curveSmoothness: 0.18,
+                      preventCurveOverShooting: true,
+                      isStrokeCapRound: true,
+                      isStrokeJoinRound: true,
                       color: color,
-                      barWidth: SettingsService().chartLineThickness,
-                      dotData: const FlDotData(show: false),
+                      barWidth: lineWidth,
+                      dotData: FlDotData(
+                        show: showDotsNow,
+                        getDotPainter: (_, _, _, _) => FlDotCirclePainter(
+                          radius: 2.5,
+                          color: color,
+                          strokeWidth: 1,
+                          strokeColor: RacingTheme.background,
+                        ),
+                      ),
+                      belowBarData: BarAreaData(
+                        show: true,
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [color.withValues(alpha: 0.22), color.withValues(alpha: 0.0)],
+                        ),
+                      ),
                     ),
                   ],
                   titlesData: FlTitlesData(
                     bottomTitles: AxisTitles(
                       sideTitles: SideTitles(
                         showTitles: true,
-                        reservedSize: 32,
-                        interval: maxX > 0 ? (maxX / 8).clamp(1.0, double.infinity) : 1000,
+                        reservedSize: 24,
+                        interval: (spanMs / 6).clamp(100.0, double.infinity),
                         getTitlesWidget: (val, meta) {
-                          if (val == 0) return const SizedBox.shrink();
+                          if (val <= currentMinX || val >= currentMaxX) return const SizedBox.shrink();
                           return Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text('${(val/1000).round()}s', 
-                              style: TextStyle(color: RacingTheme.textPrimary, fontSize: 11)),
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              spanMs < 10000 ? '${(val / 1000).toStringAsFixed(1)}s' : '${(val / 1000).round()}s',
+                              style: TextStyle(color: RacingTheme.textMuted, fontSize: 10, fontFamily: 'JetBrains Mono'),
+                            ),
                           );
                         },
-                      )
+                      ),
                     ),
                     topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                     rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                     leftTitles: AxisTitles(
                       sideTitles: SideTitles(
                         showTitles: true,
-                        reservedSize: 40,
-                        interval: (maxY != null && minY != null) ? ((maxY - minY) / 4).clamp(0.1, double.infinity) : null,
+                        reservedSize: 44,
+                        interval: ((maxY - minY) / 4).clamp(0.05, double.infinity),
                         getTitlesWidget: (val, meta) {
                           if (val == meta.max || val == meta.min) return const SizedBox.shrink();
+                          final text = val.abs() >= 1000
+                              ? '${(val / 1000).toStringAsFixed(1)}k'
+                              : ((maxY - minY) < 2 ? val.toStringAsFixed(2) : val.toStringAsFixed(1));
                           return Padding(
                             padding: const EdgeInsets.only(right: 8),
-                            child: Text(val.toStringAsFixed(1), 
+                            child: Text(
+                              text,
                               textAlign: TextAlign.right,
-                              style: TextStyle(color: RacingTheme.textPrimary, fontSize: 11)),
+                              style: TextStyle(color: RacingTheme.textMuted, fontSize: 10, fontFamily: 'JetBrains Mono'),
+                            ),
                           );
                         },
                       ),
@@ -383,63 +455,80 @@ class DynamicsTab extends StatelessWidget {
                   gridData: FlGridData(
                     show: true,
                     drawVerticalLine: true,
-                    getDrawingHorizontalLine: (val) => FlLine(color: RacingTheme.gridLine, strokeWidth: 1),
-                    getDrawingVerticalLine: (val) => FlLine(color: RacingTheme.gridLine, strokeWidth: 1),
+                    horizontalInterval: ((maxY - minY) / 4).clamp(0.05, double.infinity),
+                    verticalInterval: (spanMs / 6).clamp(100.0, double.infinity),
+                    getDrawingHorizontalLine: (_) => FlLine(
+                      color: RacingTheme.gridLine.withValues(alpha: 0.8),
+                      strokeWidth: 0.8,
+                      dashArray: [4, 4],
+                    ),
+                    getDrawingVerticalLine: (_) => FlLine(
+                      color: RacingTheme.gridLine.withValues(alpha: 0.55),
+                      strokeWidth: 0.8,
+                      dashArray: [4, 4],
+                    ),
                   ),
                   extraLinesData: ExtraLinesData(
                     verticalLines: [
-                      if (Provider.of<DaqProvider>(context).crosshairTime != null)
+                      if (crosshair != null && crosshair >= currentMinX && crosshair <= currentMaxX)
                         VerticalLine(
-                          x: Provider.of<DaqProvider>(context).crosshairTime!,
-                          color: RacingTheme.textSecondary,
+                          x: crosshair,
+                          color: RacingTheme.textSecondary.withValues(alpha: 0.45),
                           strokeWidth: 1,
                           dashArray: [4, 4],
                         ),
-                      VerticalLine(
-                        x: Provider.of<DaqProvider>(context).currentTimestampMs.toDouble(),
-                        color: RacingTheme.danger,
-                        strokeWidth: 2,
-                      ),
+                      if (playhead > 0 && playhead >= currentMinX && playhead <= currentMaxX)
+                        VerticalLine(
+                          x: playhead,
+                          color: RacingTheme.danger,
+                          strokeWidth: 1.8,
+                        ),
                     ],
                   ),
                   lineTouchData: LineTouchData(
                     enabled: true,
                     handleBuiltInTouches: true,
                     getTouchLineEnd: (b, i) => double.infinity,
-                    getTouchedSpotIndicator: (bar, spots) {
-                      return spots.map((s) => TouchedSpotIndicatorData(
-                        const FlLine(color: Colors.transparent),
-                        const FlDotData(show: false),
-                      )).toList();
-                    },
+                    getTouchedSpotIndicator: (bar, spots) => spots
+                        .map((_) => TouchedSpotIndicatorData(
+                              FlLine(color: color.withValues(alpha: 0.5), strokeWidth: 1, dashArray: [3, 3]),
+                              FlDotData(
+                                show: true,
+                                getDotPainter: (_, _, _, _) => FlDotCirclePainter(
+                                  radius: 4,
+                                  color: color,
+                                  strokeWidth: 2,
+                                  strokeColor: Colors.white,
+                                ),
+                              ),
+                            ))
+                        .toList(),
                     touchTooltipData: LineTouchTooltipData(
                       fitInsideHorizontally: true,
                       fitInsideVertically: true,
-                      getTooltipColor: (spot) => RacingTheme.panel,
-                      getTooltipItems: (touchedSpots) {
-                        return touchedSpots.map((s) => LineTooltipItem(
-                          '${s.y.toStringAsFixed(1)}\\n@ ${(s.x / 1000).toStringAsFixed(1)}s',
-                          RacingTheme.chartTextStyle,
-                        )).toList();
-                      },
+                      tooltipBorder: BorderSide(color: color.withValues(alpha: 0.5)),
+                      getTooltipColor: (_) => RacingTheme.elevatedPanel.withValues(alpha: 0.95),
+                      getTooltipItems: (touchedSpots) => touchedSpots
+                          .map((s) => LineTooltipItem(
+                                '${s.y.toStringAsFixed(2)}\n@ ${(s.x / 1000).toStringAsFixed(2)}s',
+                                RacingTheme.chartTextStyle.copyWith(color: color, fontWeight: FontWeight.bold, fontSize: 11),
+                              ))
+                          .toList(),
                     ),
                     touchCallback: (e, r) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (r?.lineBarSpots != null && r!.lineBarSpots!.isNotEmpty) {
-                          Provider.of<DaqProvider>(context, listen: false).setCrosshairTime(r.lineBarSpots!.first.x);
-                        } else {
-                          Provider.of<DaqProvider>(context, listen: false).setCrosshairTime(null);
-                        }
-                      });
+                      if (r?.lineBarSpots != null && r!.lineBarSpots!.isNotEmpty) {
+                        provider.setCrosshairTime(r.lineBarSpots!.first.x);
+                      } else {
+                        provider.setCrosshairTime(null);
+                      }
                     },
                   ),
                 ),
               ),
-            ),
-          ),
-          // Title is now rendered by ZoomableChart header row
-        ],
-      ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -454,31 +543,30 @@ class DynamicsTab extends StatelessWidget {
         double yaw = 0;
         
         if (hasData) {
-          int currentIdx = (provider.currentTimestampMs / 10).floor();
+          final int currentIdx = _binarySearch(provider.loadedLogData, provider.currentTimestampMs);
           if (currentIdx >= 0 && currentIdx < provider.loadedLogData.length) {
-            var row = provider.loadedLogData[currentIdx];
-            
-            double? p = (row['Pitch_deg'] as num?)?.toDouble() ?? (row['PitchRate_'] as num?)?.toDouble();
-            double? r = (row['Roll_deg'] as num?)?.toDouble() ?? (row['RollRate_d'] as num?)?.toDouble();
-            double? y = (row['Yaw_deg'] as num?)?.toDouble() ?? (row['YawRate_c'] as num?)?.toDouble();
-            
-            // Fallback to old hardcoded names if custom ones not found
+            final row = provider.loadedLogData[currentIdx];
+
+            final double? p = (row['Pitch_deg'] as num?)?.toDouble() ?? (row['PitchRate_'] as num?)?.toDouble();
+            final double? r = (row['Roll_deg'] as num?)?.toDouble() ?? (row['RollRate_d'] as num?)?.toDouble();
+            final double? y = (row['Yaw_deg'] as num?)?.toDouble() ?? (row['YawRate_c'] as num?)?.toDouble() ?? (row['yaw_dps'] as num?)?.toDouble();
+
             if (p == null) {
-              double? gy = (row['Gyro_Y'] as num?)?.toDouble() ?? (row['Gy'] as num?)?.toDouble();
+              final double? gy = (row['Gyro_Y'] as num?)?.toDouble() ?? (row['Gy'] as num?)?.toDouble();
               if (gy != null) pitch = gy / 131.0;
             } else {
               pitch = p;
             }
-            
+
             if (r == null) {
-              double? gx = (row['Gyro_X'] as num?)?.toDouble() ?? (row['Gx'] as num?)?.toDouble();
+              final double? gx = (row['Gyro_X'] as num?)?.toDouble() ?? (row['Gx'] as num?)?.toDouble();
               if (gx != null) roll = gx / 131.0;
             } else {
               roll = r;
             }
-            
+
             if (y == null) {
-              double? gz = (row['Gyro_Z'] as num?)?.toDouble() ?? (row['Gz'] as num?)?.toDouble();
+              final double? gz = (row['Gyro_Z'] as num?)?.toDouble() ?? (row['Gz'] as num?)?.toDouble();
               if (gz != null) yaw = gz / 131.0;
             } else {
               yaw = y;
@@ -486,29 +574,25 @@ class DynamicsTab extends StatelessWidget {
           }
         }
 
-        double minX = 0;
-        double maxX = hasData ? provider.totalDurationMs.toDouble() : 1000;
-        
-        List<Widget> imuCharts = [];
-        
+        const double minX = 0;
+        final double maxX = hasData && provider.totalDurationMs > 0 ? provider.totalDurationMs.toDouble() : 1000;
+
+        final List<Widget> imuCharts = [];
+
         if (hasData) {
-          
           List<String> imuChannels = provider.availableChannels.where((c) {
             final def = ParameterRegistry().getParameter(c);
             return def.group == 'IMU';
           }).toList();
-          
-          // Deduplicate: if both a raw channel and its derived counterpart
-          // share the same displayName, keep only the derived one.
-          Set<String> seenDisplayNames = {};
-          List<String> deduped = [];
-          // Process derived channels first so they get priority
+
+          final Set<String> seenDisplayNames = {};
+          final List<String> deduped = [];
           imuChannels.sort((a, b) {
             final aDerived = ParameterRegistry().getParameter(a).isDerived ? 0 : 1;
             final bDerived = ParameterRegistry().getParameter(b).isDerived ? 0 : 1;
             return aDerived.compareTo(bDerived);
           });
-          for (String ch in imuChannels) {
+          for (final ch in imuChannels) {
             final def = ParameterRegistry().getParameter(ch);
             if (!seenDisplayNames.contains(def.displayName)) {
               seenDisplayNames.add(def.displayName);
@@ -516,24 +600,19 @@ class DynamicsTab extends StatelessWidget {
             }
           }
           imuChannels = deduped;
-          
-          for (String channel in imuChannels) {
+
+          for (final channel in imuChannels) {
             final def = ParameterRegistry().getParameter(channel);
-            // Use cached downsampled spots
-            List<FlSpot> spots = provider.downsampledSpots[channel] ?? [];
-            double? minVal = provider.channelStats[channel]?['min'];
-            double? maxVal = provider.channelStats[channel]?['max'];
-            
+            final spots = provider.downsampledSpots[channel] ?? [];
             if (spots.isNotEmpty) {
               imuCharts.add(_buildChart(
                 context,
-                '${def.displayName} (${def.unit})', 
-                def.color, 
-                spots, 
-                minX, 
+                provider,
+                channel,
+                _formatChannelTitle(def),
+                RacingTheme.channelColor(channel),
+                minX,
                 maxX,
-                minY: minVal != null ? (minVal < 0 ? minVal * 1.2 : 0) : null,
-                maxY: maxVal != null ? (maxVal > 0 ? maxVal * 1.2 : 0) : null,
               ));
             }
           }

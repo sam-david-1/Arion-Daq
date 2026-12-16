@@ -47,12 +47,9 @@ class _SerialTabState extends State<SerialTab> {
             children: [
               // Top Bar
               Container(
-                height: 48,
+                height: 50,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: RacingTheme.panel,
-                  border: Border.all(color: RacingTheme.border),
-                ),
+                decoration: RacingTheme.cardDecoration(radius: 10),
                 child: Row(
                   children: [
                     Text('BAUD:', style: Theme.of(context).textTheme.labelSmall),
@@ -96,9 +93,10 @@ class _SerialTabState extends State<SerialTab> {
               Expanded(
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: const Color(0xFF050608),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: RacingTheme.border),
                   ),
                   child: ListView.builder(
@@ -122,16 +120,13 @@ class _SerialTabState extends State<SerialTab> {
               // Command Input
               Container(
                 height: 48,
-                decoration: BoxDecoration(
-                  color: RacingTheme.panel,
-                  border: Border.all(color: RacingTheme.border),
-                ),
+                decoration: RacingTheme.cardDecoration(radius: 10),
                 child: Row(
                   children: [
                     Expanded(
                       child: TextField(
                         controller: _cmdController,
-                        style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13, color: Colors.white),
+                        style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13, color: RacingTheme.textPrimary),
                         decoration: InputDecoration(
                           hintText: 'Enter command...',
                           hintStyle: Theme.of(context).textTheme.bodySmall,
